@@ -67,15 +67,15 @@ function layout(accent: string, heading: string, intro: string, rows: [string, s
     <tr><td style="padding:8px 0;color:#64748b;font-size:13px;width:140px;vertical-align:top">${esc(k)}</td>
         <td style="padding:8px 0;color:#0f172a;font-size:14px;vertical-align:top">${v}</td></tr>`).join("");
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;background:#f1f5f9;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+<body style="margin:0;background:#f1f5f9;font-family:Kanit,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0">
-  <tr><td style="background:#1e3a5f;padding:18px 24px;color:#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #e8e8e8">
+  <tr><td style="background:#222222;padding:18px 24px;color:#ffffff;border-bottom:4px solid #007EA0">
     <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.8">${esc(SYSTEM())}</div>
-    <div style="font-size:18px;font-weight:600;margin-top:4px">${esc(ROOM())}</div></td></tr>
+    <div style="font-size:18px;font-weight:600;margin-top:4px;text-transform:uppercase">${esc(ROOM())}</div></td></tr>
   <tr><td style="height:4px;background:${accent}"></td></tr>
   <tr><td style="padding:24px">
-    <h1 style="margin:0 0 8px;font-size:20px;color:#0f172a">${esc(heading)}</h1>
+    <h1 style="margin:0 0 8px;font-size:20px;color:#000000;text-transform:uppercase">${esc(heading)}</h1>
     <p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.5">${intro}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e8f0">${tr}</table>
     ${extra}
@@ -91,7 +91,7 @@ const when = (r: Reservation) => [
   ["Time", `${esc(fmtTime(r.start_time))} – ${esc(fmtTime(r.end_time))}`],
 ] as [string, string][];
 const button = (href: string, label: string) => href
-  ? `<p style="margin:20px 0 0"><a href="${esc(href)}" style="display:inline-block;background:#1e3a5f;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-size:14px">${esc(label)}</a></p>`
+  ? `<p style="margin:20px 0 0"><a href="${esc(href)}" style="display:inline-block;background:#007EA0;color:#fff;text-decoration:none;padding:12px 24px;border-radius:9999px;font-size:14px">${esc(label)}</a></p>`
   : "";
 
 export function buildEmail(type: string, r: Reservation) {
@@ -100,7 +100,7 @@ export function buildEmail(type: string, r: Reservation) {
     case "admin_new_request":
       return {
         subject: `New reservation request: ${r.meeting_title} (${fmtDate(r.meeting_date)})`,
-        html: layout("#f59e0b", "New reservation awaiting approval",
+        html: layout("#E0A030", "New reservation awaiting approval",
           "A new conference room reservation has been submitted and is waiting for your approval.", [
             ["Requestor", esc(r.requestor_name)], ["Email", esc(r.requestor_email)],
             ["Position", esc(r.job_position)], ["Department", esc(r.department)],
@@ -112,7 +112,7 @@ export function buildEmail(type: string, r: Reservation) {
     case "approval_attendee":
       return {
         subject: `Approved: ${r.meeting_title} – ${fmtDate(r.meeting_date)}, ${fmtTime(r.start_time)}`,
-        html: layout("#16a34a", "Conference room reservation approved",
+        html: layout("#007EA0", "Conference room reservation approved",
           type === "approval_requestor"
             ? "Your conference room reservation has been <b>approved</b>. The meeting details are below."
             : `You are invited to a meeting in the ${esc(ROOM())}. The reservation has been <b>approved</b>.`, [
@@ -126,7 +126,7 @@ export function buildEmail(type: string, r: Reservation) {
     case "rejection_requestor":
       return {
         subject: `Not approved: ${r.meeting_title} – ${fmtDate(r.meeting_date)}`,
-        html: layout("#dc2626", "Conference room reservation not approved",
+        html: layout("#D60000", "Conference room reservation not approved",
           "Unfortunately, your conference room reservation request was <b>not approved</b>. Please see the administrator's remarks below.", [
             ["Meeting title", esc(r.meeting_title)], ...when(r),
             ["Remarks", pre(r.admin_remarks ?? "")],
