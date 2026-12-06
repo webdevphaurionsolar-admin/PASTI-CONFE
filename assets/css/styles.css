@@ -127,7 +127,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--t
 .pill-pending, .pill-queued, .pill-sending { background: var(--warn-soft); color: var(--warn); }
 .pill-rejected, .pill-failed { background: var(--bad-soft); color: var(--bad); }
 .pill-reserved { background: var(--accent); color: var(--accent-fg); }
-.pill-past { background: var(--surface-2); color: var(--muted); }
+.pill-past, .pill-cancelled { background: var(--surface-2); color: var(--muted); }
 
 /* ---------- Panels (cards) ---------- */
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow-card); }

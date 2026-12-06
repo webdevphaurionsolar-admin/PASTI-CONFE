@@ -18,6 +18,7 @@ await db.exec(`
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206000000_init.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206010000_grants.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206020000_backup_restore.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261206030000_cancel.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -101,8 +102,20 @@ const first = (await db.query(`select * from claim_email_logs($1)`, [id1])).rows
 const second = (await db.query(`select * from claim_email_logs($1)`, [id1])).rows.length;
 assert.equal(first, 4); assert.equal(second, 0);
 
-// 10. Audit trail recorded
-assert.equal((await db.query(`select count(*)::int c from audit_log where admin_id=$1`, [ADMIN])).rows[0].c, 2);
+// 10. Cancel an approved reservation: remarks required, admins only, everyone emailed, slot freed
+await rejects(asUser(USER, `select cancel_reservation($1,'x')`, [id1]), "42501", "non-admin cancel");
+await rejects(asUser(ADMIN, `select cancel_reservation($1,' ')`, [id1]), "P0001", "cancel w/o remarks");
+await rejects(asUser(ADMIN, `select cancel_reservation($1,'x')`, [id2]), "P0409", "cancel a rejected one");
+await asUser(ADMIN, `select cancel_reservation($1,'Room needed for an audit')`, [id1]);
+await rejects(asUser(ADMIN, `select cancel_reservation($1,'x')`, [id1]), "P0409", "double cancel");
+const clogs = (await db.query(`select email_type from email_logs where reservation_id=$1 and email_type like 'cancel%' order by 1`, [id1])).rows;
+assert.deepEqual(clogs.map(l => l.email_type), ["cancellation_attendee", "cancellation_attendee", "cancellation_requestor"]);
+assert.ok(!(await db.query(`select 1 from get_public_schedule($1::date) where status='approved'`, [day])).rows.length, "cancelled hidden publicly");
+const idC = await submit("09:00", "10:00"); // id1's old slot is free again
+await asUser(ADMIN, `select decide_reservation($1,'reject','test cleanup')`, [idC]);
+
+// 11. Audit trail recorded
+assert.equal((await db.query(`select count(*)::int c from audit_log where admin_id=$1`, [ADMIN])).rows[0].c, 4);
 
 
 // 11. Backup -> wipe -> restore round trip (merge, never overwrite)

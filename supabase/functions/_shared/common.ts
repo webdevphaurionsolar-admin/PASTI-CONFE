@@ -25,6 +25,8 @@ export const service = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_R
 export function dbError(error: { code?: string; message: string }) {
   const status = { P0001: 400, P0409: 409, P0429: 429, "42501": 403 }[error.code ?? ""];
   if (status) return json({ error: error.message }, status);
+  // e.g. "2027-02-30" or "25:00": Postgres rejects it as out of range / bad format
+  if (error.code === "22008" || error.code === "22007") return json({ error: "Invalid date or time." }, 400);
   console.error("Database error", error);
   return json({ error: "Something went wrong. Please try again." }, 500);
 }
@@ -131,6 +133,19 @@ export function buildEmail(type: string, r: Reservation) {
             ["Meeting title", esc(r.meeting_title)], ...when(r),
             ["Remarks", pre(r.admin_remarks ?? "")],
           ], `<p style="margin:16px 0 0;color:#334155;font-size:14px">You may submit a new request for a different date or time.</p>`),
+      };
+    case "cancellation_requestor":
+    case "cancellation_attendee":
+      return {
+        subject: `Cancelled: ${r.meeting_title} – ${fmtDate(r.meeting_date)}, ${fmtTime(r.start_time)}`,
+        html: layout("#dc2626", "Conference room reservation cancelled",
+          type === "cancellation_requestor"
+            ? "Your approved conference room reservation has been <b>cancelled</b> by the administrator."
+            : `A meeting you were invited to in the ${esc(ROOM())} has been <b>cancelled</b>.`, [
+            ["Meeting title", esc(r.meeting_title)], ...when(r), ["Location", esc(ROOM())],
+            ["Requested by", `${esc(r.requestor_name)} (${esc(r.requestor_email)})`],
+            ["Reason", pre(r.admin_remarks ?? "")],
+          ]),
       };
     default:
       throw new Error(`Unknown email type ${type}`);

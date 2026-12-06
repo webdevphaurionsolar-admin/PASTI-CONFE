@@ -15,6 +15,8 @@ const EMAIL_TYPES = {
   approval_requestor: "Approval → requestor",
   approval_attendee: "Approval → attendee",
   rejection_requestor: "Rejection → requestor",
+  cancellation_requestor: "Cancellation → requestor",
+  cancellation_attendee: "Cancellation → attendee",
 };
 const timeRange = (r) => `${fmtTime(r.start_time)} – ${fmtTime(r.end_time)}`;
 const showOnly = (id) => ["#bootView", "#loginView", "#appView"].forEach((v) => ($(v).hidden = v !== id));
@@ -103,7 +105,7 @@ function renderAll() {
 
 // ---------- Views ----------
 const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail", backup: "Backup & export" };
-const STATUS_TITLES = { "": "All reservations", pending: "Pending requests", approved: "Approved reservations", rejected: "Rejected requests" };
+const STATUS_TITLES = { "": "All reservations", pending: "Pending requests", approved: "Approved reservations", rejected: "Rejected requests", cancelled: "Cancelled reservations" };
 
 function setView(view, status) {
   st.view = view;
@@ -119,7 +121,7 @@ function setView(view, status) {
 function renderDashboard() {
   const today = manilaNow().date, rs = st.reservations;
   const count = (s) => rs.filter((r) => r.status === s).length;
-  const todays = rs.filter((r) => r.meeting_date === today && r.status !== "rejected").sort((a, b) => a.start_time.localeCompare(b.start_time));
+  const todays = rs.filter((r) => r.meeting_date === today && ["pending", "approved"].includes(r.status)).sort((a, b) => a.start_time.localeCompare(b.start_time));
   $("#cTotal").textContent = rs.length;
   $("#cPending").textContent = count("pending");
   $("#cApproved").textContent = count("approved");
@@ -176,7 +178,7 @@ const retryButton = (e) => e.delivery_status === "failed" || (e.delivery_status 
   ? `<button class="btn btn-sm" data-retry="${e.id}" data-res="${e.reservation_id}" data-busy="Sending…">Retry</button>` : "";
 
 function renderAudit() {
-  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup" };
+  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup", cancel: "Cancelled" };
   $("#auditRows").innerHTML = st.audit.map((a) => `
     <tr>
       <td class="nowrap" data-label="When">${fmtDateTime(a.created_at)}</td>
@@ -240,7 +242,7 @@ async function openDetail(id) {
     ${res.status !== "pending" ? `<section><h3>Decision</h3>${dl([
       ["Status", statusPill(res.status)],
       ["By", esc(res.admin_email || "—")],
-      ["On", esc(fmtDateTime(res.approved_at || res.rejected_at))],
+      ["On", esc(fmtDateTime(res.cancelled_at || res.approved_at || res.rejected_at))],
       ["Remarks", esc(res.admin_remarks || "—")],
     ])}</section>` : ""}
     <section><h3>Email notifications</h3>
@@ -258,9 +260,18 @@ async function openDetail(id) {
     <div class="actions">
       <button class="btn btn-danger" id="rejectBtn" data-busy="Rejecting…">Reject</button>
       <button class="btn btn-success" id="approveBtn" data-busy="Approving…">Approve</button>
+    </div>` : res.status === "approved" ? `
+    <div class="field" style="margin:0">
+      <label for="dRemarks">Reason for cancelling <span class="muted" style="font-weight:400">(required; emailed to the requestor and attendees)</span></label>
+      <textarea id="dRemarks" maxlength="1000" style="min-height:70px" placeholder="e.g. The room is needed for an urgent meeting."></textarea>
+    </div>
+    <div class="actions">
+      <button class="btn" id="closeDrawer2">Close</button>
+      <button class="btn btn-danger" id="cancelResBtn" data-busy="Cancelling…">Cancel reservation</button>
     </div>` : `<button class="btn btn-block" id="closeDrawer2">Close</button>`;
   $("#approveBtn") && ($("#approveBtn").onclick = (e) => decide("approve", e.currentTarget));
   $("#rejectBtn") && ($("#rejectBtn").onclick = (e) => decide("reject", e.currentTarget));
+  $("#cancelResBtn") && ($("#cancelResBtn").onclick = (e) => decide("cancel", e.currentTarget));
   $("#closeDrawer2") && ($("#closeDrawer2").onclick = closeDetail);
 }
 
@@ -279,15 +290,17 @@ async function callAdmin(body) {
 
 async function decide(action, btn) {
   const res = st.current, remarks = $("#dRemarks").value.trim();
-  if (action === "reject" && !remarks) {
+  if (action !== "approve" && !remarks) {
     const f = $("#dRemarks").closest(".field");
     f.classList.add("invalid");
-    f.querySelector(".field-error") || f.insertAdjacentHTML("beforeend", `<div class="field-error">Remarks are required when rejecting a request.</div>`);
+    f.querySelector(".field-error") || f.insertAdjacentHTML("beforeend", `<div class="field-error">${action === "cancel" ? "A reason is required to cancel." : "Remarks are required when rejecting a request."}</div>`);
     $("#dRemarks").focus();
     return;
   }
   const msg = action === "approve"
     ? `Approve "${res.meeting_title}"?\n\nThe requestor and all attendees will be emailed.`
+    : action === "cancel"
+    ? `Cancel the approved reservation "${res.meeting_title}"?\n\nThe requestor and all attendees will be emailed, and the time slot becomes free.`
     : `Reject "${res.meeting_title}"?\n\nOnly the requestor will be emailed, with your remarks.`;
   if (!confirm(msg)) return;
   $$("#dFoot button").forEach((b) => b !== btn && (b.disabled = true)); // block the other action too
@@ -414,7 +427,7 @@ async function exportExcel() {
     "Attendees": emailsOf(r.id).join(", "),
     "Submitted": fmtDateTime(r.created_at),
     "Decided By": r.admin_email || "",
-    "Decided On": r.approved_at || r.rejected_at ? fmtDateTime(r.approved_at || r.rejected_at) : "",
+    "Decided On": r.cancelled_at || r.approved_at || r.rejected_at ? fmtDateTime(r.cancelled_at || r.approved_at || r.rejected_at) : "",
     "Admin Remarks": r.admin_remarks || "",
     "Reservation ID": r.id,
   }));
@@ -437,7 +450,7 @@ async function exportExcel() {
     ["Conference Room History", CFG.ROOM_NAME], ["Exported", fmtDateTime(new Date().toISOString())],
     ["Meeting dates", `${from ? fmtShortDate(from) : "All"} – ${to ? fmtShortDate(to) : "All"}`], ["Status filter", status ? cap(status) : "All"], [],
     ["Total reservations", res.length], ["Approved", count((r) => r.status === "approved")],
-    ["Pending", count((r) => r.status === "pending")], ["Rejected", count((r) => r.status === "rejected")],
+    ["Pending", count((r) => r.status === "pending")], ["Rejected", count((r) => r.status === "rejected")], ["Cancelled", count((r) => r.status === "cancelled")],
     ["Approved meeting hours", +res.filter((r) => r.status === "approved").reduce((h, r) => h + (toMin(r.end_time) - toMin(r.start_time)) / 60, 0).toFixed(2)], [],
     ["Department", "Reservations", "Approved"],
     ...depts.map((d) => [d, count((r) => r.department === d), count((r) => r.department === d && r.status === "approved")]),

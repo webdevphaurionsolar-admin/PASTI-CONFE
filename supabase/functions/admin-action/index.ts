@@ -1,4 +1,4 @@
-// Admin endpoint: approve / reject a reservation, or retry a failed email.
+// Admin endpoint: approve / reject / cancel a reservation, or retry a failed email.
 // The caller's Supabase Auth JWT is forwarded to the database, where
 // decide_reservation() checks is_admin() — knowing the URL is not enough.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -27,6 +27,13 @@ Deno.serve(async (req) => {
     if (error) return dbError(error);
     const emails = await sendQueued(b.reservation_id).catch((e) => (console.error(e), { sent: 0, failed: -1 }));
     return json({ ok: true, status, emails });
+  }
+
+  if (b.action === "cancel") {
+    const { error } = await asAdmin.rpc("cancel_reservation", { p_id: b.reservation_id, p_remarks: b.remarks ?? null });
+    if (error) return dbError(error);
+    const emails = await sendQueued(b.reservation_id).catch((e) => (console.error(e), { sent: 0, failed: -1 }));
+    return json({ ok: true, status: "cancelled", emails });
   }
 
   if (b.action === "retry_email" && b.log_id) {
