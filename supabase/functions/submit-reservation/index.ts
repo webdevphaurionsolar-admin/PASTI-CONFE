@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
     p_session_id: str(b.session_id, 64),
     p_ip: /^[0-9a-fA-F:.]+$/.test(ip) ? ip : null,
     p_user_agent: str(req.headers.get("user-agent"), 300),
-    p_admin_email: env("ADMIN_EMAIL"),
+    p_admin_email: env("ADMIN_EMAIL") || env("GMAIL_USER"),
   });
   if (error) return dbError(error);
 
