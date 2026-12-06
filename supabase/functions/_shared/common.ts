@@ -110,6 +110,15 @@ export function buildEmail(type: string, r: Reservation) {
             ...when(r), ["Attendees", attendees],
           ], button(env("ADMIN_URL") && `${env("ADMIN_URL")}#r=${r.id}`, "Review request")),
       };
+    case "pending_requestor":
+      return {
+        subject: `Request received (pending approval): ${r.meeting_title} – ${fmtDate(r.meeting_date)}`,
+        html: layout("#b45309", "Reservation request received",
+          "We received your conference room request. It is <b>pending</b> and <b>not yet confirmed</b>. You will get another email once the administrator approves or rejects it. Your attendees will be notified only if it is approved.", [
+            ["Meeting title", esc(r.meeting_title)], ...when(r), ["Location", esc(ROOM())],
+            ["Attendees", attendees],
+          ]),
+      };
     case "approval_requestor":
     case "approval_attendee":
       return {

@@ -12,6 +12,7 @@ const st = {
 
 const EMAIL_TYPES = {
   admin_new_request: "New request → admin",
+  pending_requestor: "Pending → requestor",
   approval_requestor: "Approval → requestor",
   approval_attendee: "Approval → attendee",
   rejection_requestor: "Rejection → requestor",

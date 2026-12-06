@@ -19,6 +19,7 @@ await db.exec(readFileSync(new URL("../supabase/migrations/20261206000000_init.s
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206010000_grants.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206020000_backup_restore.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206030000_cancel.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261206040000_pending_email.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -47,6 +48,9 @@ const id1 = await submit("09:00", "10:00");
 const att = await db.query(`select attendee_email from meeting_attendees where reservation_id=$1 order by 1`, [id1]);
 assert.deepEqual(att.rows.map(r => r.attendee_email), ["a@example.com", "b@example.com"], "attendees deduped + lowercased");
 assert.equal((await db.query(`select count(*)::int c from email_logs where reservation_id=$1 and email_type='admin_new_request'`, [id1])).rows[0].c, 1);
+const subLogs = (await db.query(`select email_type, recipient_email from email_logs where reservation_id=$1 and email_type <> 'admin_new_request'`, [id1])).rows;
+assert.deepEqual(subLogs.map(l => l.email_type), ["pending_requestor"], "pending: requestor only, no attendee emails");
+assert.ok(!att.rows.some(a => subLogs.some(l => l.recipient_email === a.attendee_email)), "attendees not emailed while pending");
 
 // 2. Overlap with a PENDING reservation is refused; adjacent slot is fine
 await rejects(submit("09:30", "10:30"), "P0409", "overlap pending");
@@ -85,7 +89,7 @@ assert.ok(pub.every(r => !("meeting_description" in r) && !("requestor_email" in
 assert.equal((await asUser(ADMIN, `select decide_reservation($1,'approve','ok') s`, [id1])).rows[0].s, "approved");
 await rejects(asUser(ADMIN, `select decide_reservation($1,'approve')`, [id1]), "P0409", "double approve");
 const logs = (await db.query(`select email_type, recipient_email from email_logs where reservation_id=$1 order by 1,2`, [id1])).rows;
-assert.deepEqual(logs.map(l => l.email_type), ["admin_new_request", "approval_attendee", "approval_attendee", "approval_requestor"]);
+assert.deepEqual(logs.map(l => l.email_type), ["admin_new_request", "approval_attendee", "approval_attendee", "approval_requestor", "pending_requestor"]);
 const r1 = (await db.query(`select admin_id, approved_at from reservations where id=$1`, [id1])).rows[0];
 assert.equal(r1.admin_id, ADMIN); assert.ok(r1.approved_at);
 assert.equal((await db.query(`select meeting_title from get_public_schedule($1::date) where status='approved'`, [day])).rows[0].meeting_title, "Weekly sync");
@@ -93,14 +97,14 @@ assert.equal((await db.query(`select meeting_title from get_public_schedule($1::
 // 8. Reject requires remarks, only emails the requestor, frees the slot
 await rejects(asUser(ADMIN, `select decide_reservation($1,'reject','  ')`, [id2]), "P0001", "reject w/o remarks");
 await asUser(ADMIN, `select decide_reservation($1,'reject','Room under maintenance')`, [id2]);
-const rlogs = (await db.query(`select email_type from email_logs where reservation_id=$1 and email_type<>'admin_new_request'`, [id2])).rows;
+const rlogs = (await db.query(`select email_type from email_logs where reservation_id=$1 and email_type not in ('admin_new_request','pending_requestor')`, [id2])).rows;
 assert.deepEqual(rlogs.map(l => l.email_type), ["rejection_requestor"]);
 await submit("10:00", "11:00"); // slot free again
 
 // 9. Email claiming is exactly-once
 const first = (await db.query(`select * from claim_email_logs($1)`, [id1])).rows.length;
 const second = (await db.query(`select * from claim_email_logs($1)`, [id1])).rows.length;
-assert.equal(first, 4); assert.equal(second, 0);
+assert.equal(first, 5); assert.equal(second, 0);
 
 // 10. Cancel an approved reservation: remarks required, admins only, everyone emailed, slot freed
 await rejects(asUser(USER, `select cancel_reservation($1,'x')`, [id1]), "42501", "non-admin cancel");
