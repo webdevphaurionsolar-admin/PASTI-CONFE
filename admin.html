@@ -7,12 +7,13 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Admin · Conference Room Reservations</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23111111'/%3E%3Cpath d='M7 6v2M17 6v2M5 10h14M6 8h12v10H6z' stroke='white' stroke-width='1.6' fill='none'/%3E%3C/svg%3E">
+  <script>/* apply saved or system theme before paint */try{var t=localStorage.getItem("crs_theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");if(t==="dark")document.documentElement.classList.add("theme-dark")}catch(e){}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cal+Sans&family=Inter:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="assets/css/styles.css">
 </head>
-<body class="theme-dark">
+<body>
   <!-- Boot / loading -->
   <div id="bootView" class="login-wrap"><div class="loading"><span class="spinner"></span> Loading…</div></div>
 
@@ -26,7 +27,7 @@
       <div class="field"><label for="l_email">Email</label><input id="l_email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="l_password">Password</label><input id="l_password" type="password" autocomplete="current-password" required></div>
       <button class="btn btn-primary btn-block btn-lg" type="submit" data-busy="Signing in…">Sign in</button>
-      <p class="small" style="margin-top:1rem;text-align:center"><a href="./">← Back to room schedule</a></p>
+      <p class="small" style="margin-top:1rem;display:flex;justify-content:space-between;align-items:center"><a href="./">← Back to room schedule</a><button type="button" class="btn btn-ghost icon-btn btn-sm theme-toggle" data-theme-toggle aria-label="Toggle dark mode"></button></p>
     </form>
   </div>
 
@@ -38,7 +39,7 @@
           <div class="brand-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></div>
           <div style="min-width:0"><div class="brand-title" style="font-size:1rem" id="adminRoomName">Conference Room</div><div class="brand-sub">Administrator</div></div>
         </div>
-        <button class="btn btn-sm admin-signout-mobile" style="display:none;background:transparent;color:#fff;border-color:rgba(255,255,255,.3)" data-signout>Sign out</button>
+        <button class="btn btn-sm admin-signout-mobile" style="display:none" data-signout>Sign out</button>
       </div>
       <nav class="nav" id="nav" aria-label="Admin sections">
         <button data-view="dashboard"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>Dashboard</button>
@@ -51,17 +52,17 @@
         <button data-view="audit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Audit trail</button>
       </nav>
       <div class="sidebar-foot">
-        <div class="muted" style="color:rgba(255,255,255,.65)">Signed in as</div>
+        <div class="muted">Signed in as</div>
         <div id="adminEmail" style="overflow-wrap:anywhere"></div>
         <button class="btn btn-sm btn-block" data-signout>Sign out</button>
-        <a href="./" target="_blank" rel="noopener" class="small" style="display:block;margin-top:.6rem;color:rgba(255,255,255,.8)">Open public schedule ↗</a>
+        <a href="./" target="_blank" rel="noopener" class="small muted" style="display:block;margin-top:.6rem">Open public schedule ↗</a>
       </div>
     </aside>
 
     <main class="admin-main">
       <div class="admin-top">
         <div><h1 id="viewTitle">Dashboard</h1><div class="muted small" id="lastLoaded"></div></div>
-        <button class="btn" id="refreshBtn" data-busy="Refreshing…">↻ Refresh</button>
+        <div style="display:flex;gap:.5rem"><button type="button" class="btn icon-btn theme-toggle" data-theme-toggle aria-label="Toggle dark mode"></button><button class="btn" id="refreshBtn" data-busy="Refreshing…">↻ Refresh</button></div>
       </div>
       <div class="alert alert-error" id="appError" hidden></div>
 

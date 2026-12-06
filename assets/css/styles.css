@@ -15,6 +15,7 @@
   --accent-hover: #3a3a3a;
   --tint: rgba(0, 0, 0, .04);
   --dots: rgba(0, 0, 0, .07);
+  --glass: rgba(244, 244, 244, .72);
   --ok: #15803d;   --ok-soft: #ecfdf3;
   --warn: #b45309; --warn-soft: #fef6e7;
   --bad: #dc2626;  --bad-soft: #fef2f2;
@@ -48,6 +49,7 @@
   --accent-hover: #ffffff;
   --tint: rgba(255, 255, 255, .05);
   --dots: rgba(255, 255, 255, .06);
+  --glass: rgba(23, 23, 23, .72);
   --ok: #4ade80;   --ok-soft: rgba(74, 222, 128, .12);
   --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, .12);
   --bad: #f87171;  --bad-soft: rgba(248, 113, 113, .12);
@@ -140,14 +142,15 @@ body.public { background: var(--bg) radial-gradient(var(--dots) 1px, transparent
 .topbar-inner {
   max-width: 1340px; margin: 0 auto; min-height: 64px; padding: .5rem .6rem .5rem .75rem; border-radius: 18px;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  background: rgba(244, 244, 244, .72); -webkit-backdrop-filter: saturate(180%) blur(12px); backdrop-filter: saturate(180%) blur(12px);
+  background: var(--glass); -webkit-backdrop-filter: saturate(180%) blur(12px); backdrop-filter: saturate(180%) blur(12px);
   border: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; gap: .7rem; min-width: 0; }
 .brand-mark { width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; flex: none; box-shadow: var(--shadow-btn); }
 .brand-title { font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
 .brand-sub { font-size: .8rem; color: var(--muted); }
-.clock { text-align: right; padding-right: .4rem; }
+.topbar-right { display: flex; align-items: center; gap: .5rem; }
+.clock { text-align: right; padding-right: .2rem; }
 .clock-time { font-family: var(--font-display); font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; letter-spacing: -.01em; }
 .clock-date { font-size: .8rem; color: var(--muted); }
 
@@ -185,6 +188,8 @@ body.public { background: var(--bg) radial-gradient(var(--dots) 1px, transparent
 
 .now-card { padding: 1.4rem; background: #0f0f0f; color: #fff; border-color: #0f0f0f; box-shadow: var(--shadow-pop); }
 .now-card .muted { color: #9c9c9c; }
+.theme-dark .now-card { background: var(--surface); border-color: var(--border); }
+.theme-dark .stat { background: var(--surface-2); }
 .now-state { display: flex; align-items: center; gap: .6rem; font-family: var(--font-display); font-size: 1.8rem; font-weight: 600; margin: .25rem 0; letter-spacing: -.02em; line-height: 1.1; }
 .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .dot-free { background: #4ade80; box-shadow: 0 0 0 4px rgba(74, 222, 128, .2); }
@@ -248,11 +253,11 @@ legend { font-weight: 500; font-size: .68rem; letter-spacing: .12em; text-transf
 .nav { display: flex; flex-direction: column; gap: .15rem; padding: .5rem .75rem; flex: 1; }
 .nav button {
   display: flex; align-items: center; gap: .65rem; width: 100%; padding: .55rem .75rem; border: 0; border-radius: 10px;
-  background: transparent; color: rgba(255, 255, 255, .6); font: inherit; font-size: .9rem; text-align: left; cursor: pointer; transition: background-color .15s, color .15s;
+  background: transparent; color: var(--muted); font: inherit; font-size: .9rem; text-align: left; cursor: pointer; transition: background-color .15s, color .15s;
 }
-.nav button:hover { background: rgba(255, 255, 255, .05); color: #fff; }
-.nav button.active { background: var(--surface-3); color: #fff; box-shadow: rgba(255, 255, 255, .06) 0 0 0 1px inset; }
-.nav .badge { margin-left: auto; background: #f2f2f2; color: #0b0b0c; border-radius: var(--pill); font-size: .7rem; font-weight: 600; padding: .05rem .45rem; }
+.nav button:hover { background: var(--tint); color: var(--text); }
+.nav button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card), 0 0 0 1px var(--border) inset; }
+.nav .badge { margin-left: auto; background: var(--accent); color: var(--accent-fg); border-radius: var(--pill); font-size: .7rem; font-weight: 600; padding: .05rem .45rem; }
 .sidebar-foot { padding: 1rem 1.1rem; border-top: 1px solid var(--border); font-size: .82rem; }
 .sidebar-foot .btn { margin-top: .5rem; }
 
@@ -320,7 +325,7 @@ td.err { color: var(--bad); font-size: .8rem; max-width: 280px; overflow-wrap: a
   .mobile-cta {
     display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom));
-    background: rgba(251, 251, 251, .85); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
   }
   body.public { padding-bottom: 90px; }
@@ -328,7 +333,7 @@ td.err { color: var(--bad); font-size: .8rem; max-width: 280px; overflow-wrap: a
   .dash-grid, .tools-grid { grid-template-columns: minmax(0, 1fr); }
 
   .admin-shell { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: sticky; top: 0; height: auto; z-index: 30; border-right: 0; border-bottom: 1px solid var(--border); background: rgba(15, 15, 15, .85); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .sidebar { position: sticky; top: 0; height: auto; z-index: 30; border-right: 0; border-bottom: 1px solid var(--border); background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   .sidebar .brand { padding: .7rem 1rem; }
   .nav { flex-direction: row; flex: none; align-items: center; overflow-x: auto; padding: 0 .75rem .6rem; gap: .25rem; scrollbar-width: none; }
   .nav button { width: auto; white-space: nowrap; padding: .45rem .75rem; }
@@ -347,6 +352,7 @@ td.err { color: var(--bad); font-size: .8rem; max-width: 280px; overflow-wrap: a
   .topbar .brand-sub { display: none; }
   .clock-date { font-size: .72rem; }
   .clock-time { font-size: 1.15rem; }
+  .topbar .theme-toggle { width: 34px; min-height: 34px; }
   .day-title { font-size: 1.55rem; }
   .now-state { font-size: 1.4rem; }
   .public-layout { padding: 1rem .5rem; gap: .75rem; }
