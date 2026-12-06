@@ -62,10 +62,21 @@ async function enterApp(session) {
 }
 
 // ---------- Data ----------
+/** Read every row of a table (the API returns at most 1000 rows per request). */
+async function fetchAll(table, select, order, ascending = true) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from(table).select(select).order(order, { ascending }).range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) return out;
+  }
+}
+
 async function loadAll() {
   const [res, emails, audit] = await Promise.all([
     // shortcut: loads all reservations client-side; add server-side paging past a few thousand rows.
-    sb.from("reservations").select("*, meeting_attendees(count)").order("created_at", { ascending: false }),
+    fetchAll("reservations", "*, meeting_attendees(count)", "created_at", false).then((data) => ({ data }), (error) => ({ error })),
     sb.from("email_logs").select("*, reservations(meeting_title, meeting_date)").order("created_at", { ascending: false }).limit(500),
     sb.from("audit_log").select("*, reservations(meeting_title, meeting_date)").order("created_at", { ascending: false }).limit(500),
   ]);
@@ -91,7 +102,7 @@ function renderAll() {
 }
 
 // ---------- Views ----------
-const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail" };
+const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail", backup: "Backup & export" };
 const STATUS_TITLES = { "": "All reservations", pending: "Pending requests", approved: "Approved reservations", rejected: "Rejected requests" };
 
 function setView(view, status) {
@@ -165,7 +176,7 @@ const retryButton = (e) => e.delivery_status === "failed" || (e.delivery_status 
   ? `<button class="btn btn-sm" data-retry="${e.id}" data-res="${e.reservation_id}" data-busy="Sending…">Retry</button>` : "";
 
 function renderAudit() {
-  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email" };
+  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup" };
   $("#auditRows").innerHTML = st.audit.map((a) => `
     <tr>
       <td class="nowrap" data-label="When">${fmtDateTime(a.created_at)}</td>
@@ -301,6 +312,161 @@ async function retry(btn) {
   await loadAll();
   if (st.current) openDetail(st.current.id);
 }
+
+// ---------- Backup, restore & Excel export ----------
+const stamp = () => manilaNow().date;
+function download(name, blob) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Everything needed to rebuild the data (admins are not included: they are Supabase Auth users). */
+async function readEverything() {
+  const [reservations, meeting_attendees, email_logs, audit_log] = await Promise.all([
+    fetchAll("reservations", "*", "id"),
+    fetchAll("meeting_attendees", "*", "id"),
+    fetchAll("email_logs", "*", "id"),
+    fetchAll("audit_log", "*", "id"),
+  ]);
+  return { reservations, meeting_attendees, email_logs, audit_log };
+}
+
+async function downloadBackup() {
+  const data = await readEverything();
+  const backup = { format: "crs-backup", version: 1, exported_at: new Date().toISOString(), room: CFG.ROOM_NAME, ...data };
+  download(`conference-room-backup-${stamp()}.json`, new Blob([JSON.stringify(backup, null, 1)], { type: "application/json" }));
+  toast(`Backup downloaded: ${data.reservations.length} reservations.`, "success");
+}
+
+let restoreData = null;
+async function previewRestore(file) {
+  restoreData = null;
+  $("#restoreBtn").disabled = true;
+  if (!file) return ($("#restorePreview").innerHTML = "");
+  try {
+    const b = JSON.parse(await file.text());
+    if (b.format !== "crs-backup" || !Array.isArray(b.reservations)) throw new Error();
+    restoreData = b;
+    $("#restorePreview").innerHTML = `<div class="alert alert-info">Backup from <b>${esc(fmtDateTime(b.exported_at))}</b>:
+      ${b.reservations.length} reservations, ${b.meeting_attendees?.length ?? 0} attendees,
+      ${b.email_logs?.length ?? 0} email logs, ${b.audit_log?.length ?? 0} audit entries.</div>`;
+    $("#restoreBtn").disabled = false;
+  } catch {
+    $("#restorePreview").innerHTML = `<div class="alert alert-error">This is not a valid Conference Room backup file.</div>`;
+  }
+}
+
+async function restoreBackup(btn) {
+  if (!restoreData || !confirm(`Restore ${restoreData.reservations.length} reservations from this backup?\n\nExisting records are kept; nothing is deleted. No emails are sent.`)) return;
+  try {
+    const { data: r, error } = await busy(btn, () => sb.rpc("restore_backup", { p_backup: restoreData }));
+    if (error) throw error;
+    $("#restorePreview").innerHTML = `<div class="alert alert-info"><b>Restore finished.</b><br>
+      Reservations added: <b>${r.reservations_added}</b> · already existed: ${r.reservations_existing}
+      · skipped (overlapping): ${r.reservations_overlapping} · skipped (invalid): ${r.reservations_invalid}<br>
+      Attendees added: ${r.attendees_added} · email logs: ${r.email_logs_added} · audit entries: ${r.audit_entries_added}</div>`;
+    restoreData = null;
+    $("#restoreFile").value = "";
+    btn.disabled = true;
+    await loadAll();
+  } catch (e) {
+    toast(`Restore failed: ${e.message}`, "error");
+  }
+}
+
+// SheetJS is loaded only when someone exports, to keep the page fast.
+const loadXLSX = () => window.XLSX ? Promise.resolve() : new Promise((ok, fail) => {
+  const s = Object.assign(document.createElement("script"), { src: "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" });
+  s.onload = ok;
+  s.onerror = () => fail(new Error("Could not load the Excel library. Check your internet connection."));
+  document.head.append(s);
+});
+
+async function exportExcel() {
+  const from = $("#xFrom").value, to = $("#xTo").value, status = $("#xStatus").value;
+  if (from && to && from > to) return toast("The 'from' date must be before the 'to' date.", "error");
+  const [, all] = await Promise.all([loadXLSX(), readEverything()]);
+  const res = all.reservations
+    .filter((r) => (!from || r.meeting_date >= from) && (!to || r.meeting_date <= to) && (!status || r.status === status))
+    .sort((a, b) => (a.meeting_date + a.start_time).localeCompare(b.meeting_date + b.start_time));
+  if (!res.length) return toast("No reservations match these filters.", "error");
+  const byId = new Map(res.map((r) => [r.id, r]));
+  const att = all.meeting_attendees.filter((a) => byId.has(a.reservation_id));
+  const emailsOf = (id) => att.filter((a) => a.reservation_id === id).map((a) => a.attendee_email);
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const meet = (id) => byId.get(id) || {};
+
+  const reservations = res.map((r) => ({
+    "Meeting Date": r.meeting_date,
+    "Day": fmtDate(r.meeting_date, { weekday: "long" }),
+    "Start": fmtTime(r.start_time),
+    "End": fmtTime(r.end_time),
+    "Hours": +((toMin(r.end_time) - toMin(r.start_time)) / 60).toFixed(2),
+    "Status": cap(r.status),
+    "Meeting Title": r.meeting_title,
+    "Description": r.meeting_description,
+    "Requestor": r.requestor_name,
+    "Requestor Email": r.requestor_email,
+    "Position": r.job_position,
+    "Department": r.department,
+    "No. of Attendees": emailsOf(r.id).length,
+    "Attendees": emailsOf(r.id).join(", "),
+    "Submitted": fmtDateTime(r.created_at),
+    "Decided By": r.admin_email || "",
+    "Decided On": r.approved_at || r.rejected_at ? fmtDateTime(r.approved_at || r.rejected_at) : "",
+    "Admin Remarks": r.admin_remarks || "",
+    "Reservation ID": r.id,
+  }));
+  const attendees = att.map((a) => ({
+    "Meeting Date": meet(a.reservation_id).meeting_date, "Meeting Title": meet(a.reservation_id).meeting_title,
+    "Status": cap(meet(a.reservation_id).status), "Attendee Email": a.attendee_email,
+  }));
+  const audit = all.audit_log.filter((a) => byId.has(a.reservation_id)).map((a) => ({
+    "When": fmtDateTime(a.created_at), "Administrator": a.admin_email || "", "Action": a.action,
+    "Meeting Date": meet(a.reservation_id).meeting_date, "Meeting Title": meet(a.reservation_id).meeting_title, "Remarks": a.remarks || "",
+  }));
+  const emails = all.email_logs.filter((e) => byId.has(e.reservation_id)).map((e) => ({
+    "Created": fmtDateTime(e.created_at), "Recipient": e.recipient_email, "Type": EMAIL_TYPES[e.email_type] || e.email_type,
+    "Meeting Title": meet(e.reservation_id).meeting_title, "Status": cap(e.delivery_status), "Attempts": e.attempts,
+    "Sent At": e.sent_at ? fmtDateTime(e.sent_at) : "", "Error": e.error_message || "",
+  }));
+  const count = (f) => res.filter(f).length;
+  const depts = [...new Set(res.map((r) => r.department))].sort();
+  const summary = [
+    ["Conference Room History", CFG.ROOM_NAME], ["Exported", fmtDateTime(new Date().toISOString())],
+    ["Meeting dates", `${from ? fmtShortDate(from) : "All"} – ${to ? fmtShortDate(to) : "All"}`], ["Status filter", status ? cap(status) : "All"], [],
+    ["Total reservations", res.length], ["Approved", count((r) => r.status === "approved")],
+    ["Pending", count((r) => r.status === "pending")], ["Rejected", count((r) => r.status === "rejected")],
+    ["Approved meeting hours", +res.filter((r) => r.status === "approved").reduce((h, r) => h + (toMin(r.end_time) - toMin(r.start_time)) / 60, 0).toFixed(2)], [],
+    ["Department", "Reservations", "Approved"],
+    ...depts.map((d) => [d, count((r) => r.department === d), count((r) => r.department === d && r.status === "approved")]),
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const sheet = (rows, name) => {
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const keys = Object.keys(rows[0] || {});
+    ws["!cols"] = keys.map((k) => ({ wch: Math.min(60, Math.max(k.length, ...rows.map((r) => String(r[k] ?? "").length)) + 2) }));
+    if (keys.length) ws["!autofilter"] = { ref: ws["!ref"] };
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+  const ws = XLSX.utils.aoa_to_sheet(summary);
+  ws["!cols"] = [{ wch: 28 }, { wch: 30 }, { wch: 12 }];
+  XLSX.utils.book_append_sheet(wb, ws, "Summary");
+  sheet(reservations, "Reservations");
+  sheet(attendees.length ? attendees : [{ "Attendee Email": "" }], "Attendees");
+  sheet(audit.length ? audit : [{ "When": "" }], "Audit Trail");
+  sheet(emails.length ? emails : [{ "Created": "" }], "Email Logs");
+  XLSX.writeFile(wb, `conference-room-history-${from || "all"}${to ? `-to-${to}` : ""}-${stamp()}.xlsx`);
+  toast(`Excel file downloaded: ${res.length} reservations.`, "success");
+}
+
+const guard = (fn) => (e) => fn(e.currentTarget).catch((err) => toast(err.message || String(err), "error"));
+$("#exportExcel").onclick = guard((btn) => busy(btn, exportExcel));
+$("#downloadBackup").onclick = guard((btn) => busy(btn, downloadBackup));
+$("#restoreFile").onchange = (e) => previewRestore(e.target.files[0]);
+$("#restoreBtn").onclick = (e) => restoreBackup(e.currentTarget);
 
 // ---------- Events ----------
 $("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) setView(b.dataset.view, b.dataset.status); };

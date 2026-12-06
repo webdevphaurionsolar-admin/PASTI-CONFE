@@ -44,6 +44,7 @@
         <button data-view="requests" data-status="approved"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 6 9 17l-5-5"/></svg>Approved</button>
         <button data-view="requests" data-status="rejected"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6 6 18M6 6l12 12"/></svg>Rejected</button>
         <button data-view="emails"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email logs <span class="badge" id="failedBadge" hidden></span></button>
+        <button data-view="backup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg>Backup &amp; export</button>
         <button data-view="audit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Audit trail</button>
       </nav>
       <div class="sidebar-foot">
@@ -125,6 +126,41 @@
               <thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Meeting</th><th>Remarks</th></tr></thead>
               <tbody id="auditRows"></tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Backup & export -->
+      <section id="view-backup" data-section hidden>
+        <div class="tools-grid">
+          <div class="panel">
+            <div class="panel-head"><h2>Export history to Excel</h2></div>
+            <div class="panel-body">
+              <p class="muted small" style="margin-bottom:1rem">Conference room history as an Excel workbook: every reservation with full details, attendees, the audit trail and email logs. Leave the dates empty to export everything.</p>
+              <div class="row-2">
+                <div class="field"><label for="xFrom">Meeting date from</label><input type="date" id="xFrom"></div>
+                <div class="field"><label for="xTo">Meeting date to</label><input type="date" id="xTo"></div>
+              </div>
+              <div class="field"><label for="xStatus">Status</label>
+                <select id="xStatus"><option value="">All</option><option value="approved">Approved only</option><option value="pending">Pending only</option><option value="rejected">Rejected only</option></select></div>
+              <button class="btn btn-primary btn-block" id="exportExcel" data-busy="Preparing Excel…">Download Excel (.xlsx)</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Backup</h2></div>
+            <div class="panel-body">
+              <p class="muted small" style="margin-bottom:1rem">Downloads a complete copy of all reservations, attendees, email logs and the audit trail as one <b>.json</b> file. Keep it somewhere safe, such as Google Drive. Make one regularly, for example monthly.</p>
+              <button class="btn btn-primary btn-block" id="downloadBackup" data-busy="Creating backup…">Download backup (.json)</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Restore from backup</h2></div>
+            <div class="panel-body">
+              <p class="muted small" style="margin-bottom:1rem">Adds the records from a backup file back into the system. Records that already exist are left untouched and <b>nothing is deleted</b>. Reservations that would overlap an existing booking are skipped. No emails are sent.</p>
+              <div class="field"><label for="restoreFile">Backup file (.json)</label><input type="file" id="restoreFile" accept=".json,application/json"></div>
+              <div id="restorePreview"></div>
+              <button class="btn btn-primary btn-block" id="restoreBtn" data-busy="Restoring…" disabled>Restore</button>
+            </div>
           </div>
         </div>
       </section>

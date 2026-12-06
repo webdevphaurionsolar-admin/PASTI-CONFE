@@ -17,6 +17,7 @@ await db.exec(`
 `);
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206000000_init.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206010000_grants.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261206020000_backup_restore.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -102,5 +103,26 @@ assert.equal(first, 4); assert.equal(second, 0);
 
 // 10. Audit trail recorded
 assert.equal((await db.query(`select count(*)::int c from audit_log where admin_id=$1`, [ADMIN])).rows[0].c, 2);
+
+
+// 11. Backup -> wipe -> restore round trip (merge, never overwrite)
+const backup = (await db.query(`select jsonb_build_object('format','crs-backup','version',1,
+  'reservations', (select jsonb_agg(to_jsonb(r)) from reservations r),
+  'meeting_attendees', (select jsonb_agg(to_jsonb(a)) from meeting_attendees a),
+  'email_logs', (select jsonb_agg(to_jsonb(e)) from email_logs e),
+  'audit_log', (select jsonb_agg(to_jsonb(l)) from audit_log l)) b`)).rows[0].b;
+const counts = async () => (await db.query(`select (select count(*) from reservations)::int r, (select count(*) from meeting_attendees)::int a,
+  (select count(*) from email_logs)::int e, (select count(*) from audit_log where action <> 'restore')::int l`)).rows[0];
+const before = await counts();
+await rejects(asUser(USER, `select restore_backup($1)`, [backup]), "42501", "non-admin restore");
+await rejects(asUser(ADMIN, `select restore_backup('{"format":"nope"}')`), "P0001", "wrong file");
+await db.exec(`delete from audit_log; delete from reservations;`);
+const out = (await asUser(ADMIN, `select restore_backup($1) o`, [backup])).rows[0].o;
+assert.equal(out.reservations_added, before.r, "all reservations restored");
+assert.deepEqual(await counts(), before, "everything restored");
+const again = (await asUser(ADMIN, `select restore_backup($1) o`, [backup])).rows[0].o;
+assert.equal(again.reservations_added, 0); assert.equal(again.reservations_existing, before.r);
+assert.deepEqual(await counts(), before, "second restore adds nothing");
+await db.exec(`insert into audit_log (action) values ('after-restore')`); // identity sequence still valid
 
 console.log("All database checks passed.");
