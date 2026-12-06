@@ -1,0 +1,6 @@
+node_modules/
+.env
+supabase/.env
+supabase/.temp/
+.DS_Store
+deno.lock

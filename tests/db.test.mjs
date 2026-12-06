@@ -1,0 +1,106 @@
+// Database self-check: runs the real migration in an in-memory Postgres (PGlite)
+// with a tiny stub of Supabase's auth schema/roles, then exercises the rules.
+// Run: npm install && npm test
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+
+const db = new PGlite();
+await db.exec(`
+  create role anon; create role authenticated; create role service_role bypassrls;
+  create schema auth;
+  create table auth.users (id uuid primary key, email text);
+  create function auth.uid() returns uuid language sql stable as
+    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant usage on schema public, auth to anon, authenticated, service_role;
+  grant select on all tables in schema auth to authenticated;
+`);
+await db.exec(readFileSync(new URL("../supabase/migrations/20261206000000_init.sql", import.meta.url), "utf8"));
+await db.exec(`grant select on all tables in schema public to authenticated;`); // Supabase default grant
+
+const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
+await db.exec(`
+  insert into auth.users values ('${ADMIN}', 'admin@example.com'), ('${USER}', 'someone@example.com');
+  insert into public.admins (user_id, email) values ('${ADMIN}', 'admin@example.com');
+`);
+const day = (await db.query(`select ((now() at time zone 'Asia/Manila')::date + 1)::text d`)).rows[0].d;
+
+let n = 0;
+const submit = (start, end, extra = {}) => db.query(
+  `select public.submit_reservation($1,$2,$3,$4,$5,$6,$7::date,$8::time,$9::time,$10::text[],$11,$12::inet,$13,$14) id`,
+  [extra.name ?? "Juan Dela Cruz", extra.email ?? "Juan@Example.com", "Engineer", "IT", "Weekly sync", "Private agenda",
+   extra.date ?? day, start, end, extra.att ?? ["a@example.com", "B@example.com", "a@example.com"],
+   extra.session ?? `session-${String(n++).padStart(12, "0")}`, "10.0.0.1", "test", "admin@example.com"]
+).then(r => r.rows[0].id);
+const rejects = async (p, code, label) => {
+  await assert.rejects(p, e => { assert.equal(e.code, code, `${label}: ${e.message}`); return true; }, label);
+};
+const asUser = async (uid, sql, params) => {
+  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${uid}', false);`);
+  try { return await db.query(sql, params); } finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
+};
+
+// 1. Valid submission
+const id1 = await submit("09:00", "10:00");
+const att = await db.query(`select attendee_email from meeting_attendees where reservation_id=$1 order by 1`, [id1]);
+assert.deepEqual(att.rows.map(r => r.attendee_email), ["a@example.com", "b@example.com"], "attendees deduped + lowercased");
+assert.equal((await db.query(`select count(*)::int c from email_logs where reservation_id=$1 and email_type='admin_new_request'`, [id1])).rows[0].c, 1);
+
+// 2. Overlap with a PENDING reservation is refused; adjacent slot is fine
+await rejects(submit("09:30", "10:30"), "P0409", "overlap pending");
+await rejects(submit("08:00", "12:00"), "P0409", "enclosing overlap");
+const id2 = await submit("10:00", "11:00");
+
+// 3. Exclusion constraint itself blocks a raw overlapping insert (concurrency guard)
+await rejects(db.query(`insert into reservations (requestor_name, requestor_email, job_position, department, meeting_title,
+  meeting_description, meeting_date, start_time, end_time, anon_session_id)
+  values ('X Y','x@y.co','p','d','Title','desc',$1,'09:15','09:45','raw-session-0000000')`, [day]), "23P01", "raw overlap");
+
+// 4. Validation
+await rejects(submit("11:00", "11:00"), "P0001", "end == start");
+await rejects(submit("06:00", "07:30"), "P0001", "before opening");
+await rejects(submit("09:00", "10:00", { date: "2020-01-01" }), "P0001", "past date");
+await rejects(submit("12:00", "13:00", { email: "not-an-email" }), "P0001", "bad email");
+await rejects(submit("12:00", "13:00", { att: [] }), "P0001", "no attendees");
+await rejects(submit("12:00", "13:00", { session: "x" }), "P0001", "bad session");
+
+// 5. Rate limit per browser session (3/hour)
+for (const [s, e] of [["13:00", "13:30"], ["13:30", "14:00"], ["14:00", "14:30"]]) await submit(s, e, { session: "same-session-123456" });
+await rejects(submit("15:00", "15:30", { session: "same-session-123456" }), "P0429", "rate limit");
+
+// 6. Non-admins cannot decide or read
+await rejects(asUser(USER, `select decide_reservation($1,'approve')`, [id1]), "42501", "non-admin decide");
+assert.equal((await asUser(USER, `select count(*)::int c from reservations`)).rows[0].c, 0, "non-admin sees no rows");
+await db.exec(`set role anon`);
+await rejects(db.query(`select * from reservations`), "42501", "anon table read");
+await rejects(db.query(`select submit_reservation(null,null,null,null,null,null,null,null,null,null,null,null,null,null)`), "42501", "anon direct submit");
+const pub = (await db.query(`select * from get_public_schedule($1::date)`, [day])).rows;
+await db.exec(`reset role`);
+assert.ok(pub.length >= 2 && pub.every(r => r.meeting_title === null), "pending titles hidden publicly");
+assert.ok(pub.every(r => !("meeting_description" in r) && !("requestor_email" in r)), "no private columns");
+
+// 7. Approve: emails queued for requestor + attendees, second click refused, no duplicates
+assert.equal((await asUser(ADMIN, `select decide_reservation($1,'approve','ok') s`, [id1])).rows[0].s, "approved");
+await rejects(asUser(ADMIN, `select decide_reservation($1,'approve')`, [id1]), "P0409", "double approve");
+const logs = (await db.query(`select email_type, recipient_email from email_logs where reservation_id=$1 order by 1,2`, [id1])).rows;
+assert.deepEqual(logs.map(l => l.email_type), ["admin_new_request", "approval_attendee", "approval_attendee", "approval_requestor"]);
+const r1 = (await db.query(`select admin_id, approved_at from reservations where id=$1`, [id1])).rows[0];
+assert.equal(r1.admin_id, ADMIN); assert.ok(r1.approved_at);
+assert.equal((await db.query(`select meeting_title from get_public_schedule($1::date) where status='approved'`, [day])).rows[0].meeting_title, "Weekly sync");
+
+// 8. Reject requires remarks, only emails the requestor, frees the slot
+await rejects(asUser(ADMIN, `select decide_reservation($1,'reject','  ')`, [id2]), "P0001", "reject w/o remarks");
+await asUser(ADMIN, `select decide_reservation($1,'reject','Room under maintenance')`, [id2]);
+const rlogs = (await db.query(`select email_type from email_logs where reservation_id=$1 and email_type<>'admin_new_request'`, [id2])).rows;
+assert.deepEqual(rlogs.map(l => l.email_type), ["rejection_requestor"]);
+await submit("10:00", "11:00"); // slot free again
+
+// 9. Email claiming is exactly-once
+const first = (await db.query(`select * from claim_email_logs($1)`, [id1])).rows.length;
+const second = (await db.query(`select * from claim_email_logs($1)`, [id1])).rows.length;
+assert.equal(first, 4); assert.equal(second, 0);
+
+// 10. Audit trail recorded
+assert.equal((await db.query(`select count(*)::int c from audit_log where admin_id=$1`, [ADMIN])).rows[0].c, 2);
+
+console.log("All database checks passed.");

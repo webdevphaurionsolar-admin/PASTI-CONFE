@@ -1,0 +1,170 @@
+// Shared helpers for the Edge Functions: CORS, JSON responses, the
+// service-role client, Gmail SMTP sending and HTML email templates.
+// Secrets come ONLY from Edge Function secrets (never the frontend).
+import { createClient } from "npm:@supabase/supabase-js@2";
+import nodemailer from "npm:nodemailer@6.9.16";
+
+export const env = (k: string) => Deno.env.get(k) ?? "";
+
+export const cors = {
+  "Access-Control-Allow-Origin": env("ALLOWED_ORIGIN") || "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+export const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+// Service-role client: bypasses RLS, server-side only.
+export const service = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), {
+  auth: { persistSession: false },
+});
+
+// Map database errors to safe HTTP responses. Our own RAISE messages are
+// user-facing; anything else is hidden behind a generic message.
+export function dbError(error: { code?: string; message: string }) {
+  const status = { P0001: 400, P0409: 409, P0429: 429, "42501": 403 }[error.code ?? ""];
+  if (status) return json({ error: error.message }, status);
+  console.error("Database error", error);
+  return json({ error: "Something went wrong. Please try again." }, 500);
+}
+
+// ---------------------------------------------------------------- SMTP
+// Gmail SMTP over implicit TLS (port 465). Supabase Edge Functions block
+// outbound ports 25/587, so 465 is the one that works.
+const transporter = nodemailer.createTransport({
+  host: "smtp.gmail.com",
+  port: 465,
+  secure: true,
+  auth: { user: env("GMAIL_USER"), pass: env("GMAIL_APP_PASSWORD") },
+});
+
+// ------------------------------------------------------------ Templates
+const SYSTEM = () => env("SYSTEM_NAME") || "Conference Room Reservation System";
+const ROOM = () => env("ROOM_NAME") || "Conference Room";
+
+const esc = (s: unknown) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+
+export const fmtDate = (d: string) =>
+  new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC", weekday: "long", year: "numeric", month: "long", day: "numeric",
+  });
+
+export const fmtTime = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+
+type Reservation = {
+  id: string; requestor_name: string; requestor_email: string; job_position: string; department: string;
+  meeting_title: string; meeting_description: string; meeting_date: string; start_time: string; end_time: string;
+  admin_remarks: string | null; meeting_attendees: { attendee_email: string }[];
+};
+
+function layout(accent: string, heading: string, intro: string, rows: [string, string][], extra = "") {
+  const tr = rows.map(([k, v]) => `
+    <tr><td style="padding:8px 0;color:#64748b;font-size:13px;width:140px;vertical-align:top">${esc(k)}</td>
+        <td style="padding:8px 0;color:#0f172a;font-size:14px;vertical-align:top">${v}</td></tr>`).join("");
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;background:#f1f5f9;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0">
+  <tr><td style="background:#1e3a5f;padding:18px 24px;color:#ffffff">
+    <div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.8">${esc(SYSTEM())}</div>
+    <div style="font-size:18px;font-weight:600;margin-top:4px">${esc(ROOM())}</div></td></tr>
+  <tr><td style="height:4px;background:${accent}"></td></tr>
+  <tr><td style="padding:24px">
+    <h1 style="margin:0 0 8px;font-size:20px;color:#0f172a">${esc(heading)}</h1>
+    <p style="margin:0 0 16px;color:#334155;font-size:14px;line-height:1.5">${intro}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e8f0">${tr}</table>
+    ${extra}
+  </td></tr>
+  <tr><td style="padding:14px 24px;background:#f8fafc;color:#94a3b8;font-size:12px">
+    This is an automated message from the ${esc(SYSTEM())}. Times are Philippine Time (Asia/Manila).</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+const pre = (s: string) => `<span style="white-space:pre-wrap">${esc(s)}</span>`;
+const when = (r: Reservation) => [
+  ["Date", esc(fmtDate(r.meeting_date))],
+  ["Time", `${esc(fmtTime(r.start_time))} – ${esc(fmtTime(r.end_time))}`],
+] as [string, string][];
+const button = (href: string, label: string) => href
+  ? `<p style="margin:20px 0 0"><a href="${esc(href)}" style="display:inline-block;background:#1e3a5f;color:#fff;text-decoration:none;padding:10px 18px;border-radius:6px;font-size:14px">${esc(label)}</a></p>`
+  : "";
+
+export function buildEmail(type: string, r: Reservation) {
+  const attendees = r.meeting_attendees.map((a) => esc(a.attendee_email)).join("<br>");
+  switch (type) {
+    case "admin_new_request":
+      return {
+        subject: `New reservation request: ${r.meeting_title} (${fmtDate(r.meeting_date)})`,
+        html: layout("#f59e0b", "New reservation awaiting approval",
+          "A new conference room reservation has been submitted and is waiting for your approval.", [
+            ["Requestor", esc(r.requestor_name)], ["Email", esc(r.requestor_email)],
+            ["Position", esc(r.job_position)], ["Department", esc(r.department)],
+            ["Meeting title", esc(r.meeting_title)], ["Description", pre(r.meeting_description)],
+            ...when(r), ["Attendees", attendees],
+          ], button(env("ADMIN_URL") && `${env("ADMIN_URL")}#r=${r.id}`, "Review request")),
+      };
+    case "approval_requestor":
+    case "approval_attendee":
+      return {
+        subject: `Approved: ${r.meeting_title} – ${fmtDate(r.meeting_date)}, ${fmtTime(r.start_time)}`,
+        html: layout("#16a34a", "Conference room reservation approved",
+          type === "approval_requestor"
+            ? "Your conference room reservation has been <b>approved</b>. The meeting details are below."
+            : `You are invited to a meeting in the ${esc(ROOM())}. The reservation has been <b>approved</b>.`, [
+            ["Meeting title", esc(r.meeting_title)], ["Description", pre(r.meeting_description)],
+            ...when(r), ["Location", esc(ROOM())],
+            ["Requested by", `${esc(r.requestor_name)} (${esc(r.requestor_email)})`],
+            ["Department", esc(r.department)],
+            ...(r.admin_remarks ? [["Admin remarks", pre(r.admin_remarks)] as [string, string]] : []),
+          ]),
+      };
+    case "rejection_requestor":
+      return {
+        subject: `Not approved: ${r.meeting_title} – ${fmtDate(r.meeting_date)}`,
+        html: layout("#dc2626", "Conference room reservation not approved",
+          "Unfortunately, your conference room reservation request was <b>not approved</b>. Please see the administrator's remarks below.", [
+            ["Meeting title", esc(r.meeting_title)], ...when(r),
+            ["Remarks", pre(r.admin_remarks ?? "")],
+          ], `<p style="margin:16px 0 0;color:#334155;font-size:14px">You may submit a new request for a different date or time.</p>`),
+      };
+    default:
+      throw new Error(`Unknown email type ${type}`);
+  }
+}
+
+// Send every queued email of a reservation (or retry one log). Rows are
+// claimed atomically in the database, so a double click never sends twice.
+export async function sendQueued(reservationId: string, logId: string | null = null) {
+  const { data: logs, error } = await service.rpc("claim_email_logs", { p_reservation_id: reservationId, p_log_id: logId });
+  if (error) throw error;
+  if (!logs?.length) return { sent: 0, failed: 0 };
+
+  const { data: r, error: rErr } = await service.from("reservations")
+    .select("*, meeting_attendees(attendee_email)").eq("id", reservationId).single();
+  if (rErr) throw rErr;
+
+  let sent = 0, failed = 0;
+  for (const log of logs) {
+    try {
+      const { subject, html } = buildEmail(log.email_type, r);
+      await transporter.sendMail({
+        from: `"${SYSTEM()}" <${env("GMAIL_USER")}>`,
+        to: log.recipient_email,
+        replyTo: log.email_type === "admin_new_request" ? r.requestor_email : undefined,
+        subject, html,
+      });
+      await service.from("email_logs").update({ delivery_status: "sent", sent_at: new Date().toISOString(), error_message: null }).eq("id", log.id);
+      sent++;
+    } catch (e) {
+      console.error("Email failed", log.id, e);
+      await service.from("email_logs").update({ delivery_status: "failed", error_message: String((e as Error)?.message ?? e).slice(0, 500) }).eq("id", log.id);
+      failed++;
+    }
+  }
+  return { sent, failed };
+}

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1e3a5f">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin · Conference Room Reservations</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%231e3a5f'/%3E%3Cpath d='M7 6v2M17 6v2M5 10h14M6 8h12v10H6z' stroke='white' stroke-width='1.6' fill='none'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+  <!-- Boot / loading -->
+  <div id="bootView" class="login-wrap"><div class="loading"><span class="spinner"></span> Loading…</div></div>
+
+  <!-- Login -->
+  <div id="loginView" class="login-wrap" hidden>
+    <form class="panel login-card" id="loginForm" novalidate>
+      <div class="brand-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+      <h1 style="font-size:1.3rem">Administrator sign in</h1>
+      <p class="muted small" style="margin:.25rem 0 1.25rem">Conference Room Reservation System</p>
+      <div class="alert alert-error" id="loginError" hidden></div>
+      <div class="field"><label for="l_email">Email</label><input id="l_email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="l_password">Password</label><input id="l_password" type="password" autocomplete="current-password" required></div>
+      <button class="btn btn-primary btn-block btn-lg" type="submit" data-busy="Signing in…">Sign in</button>
+      <p class="small" style="margin-top:1rem;text-align:center"><a href="./">← Back to room schedule</a></p>
+    </form>
+  </div>
+
+  <!-- App -->
+  <div id="appView" class="admin-shell" hidden>
+    <aside class="sidebar">
+      <div class="brand" style="justify-content:space-between">
+        <div class="brand" style="padding:0;border:0">
+          <div class="brand-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></div>
+          <div style="min-width:0"><div class="brand-title" style="font-size:1rem" id="adminRoomName">Conference Room</div><div class="brand-sub">Administrator</div></div>
+        </div>
+        <button class="btn btn-sm admin-signout-mobile" style="display:none;background:transparent;color:#fff;border-color:rgba(255,255,255,.3)" data-signout>Sign out</button>
+      </div>
+      <nav class="nav" id="nav" aria-label="Admin sections">
+        <button data-view="dashboard"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>Dashboard</button>
+        <button data-view="requests" data-status="pending"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Pending requests <span class="badge" id="pendingBadge" hidden></span></button>
+        <button data-view="requests" data-status=""><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>All reservations</button>
+        <button data-view="requests" data-status="approved"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 6 9 17l-5-5"/></svg>Approved</button>
+        <button data-view="requests" data-status="rejected"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6 6 18M6 6l12 12"/></svg>Rejected</button>
+        <button data-view="emails"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email logs <span class="badge" id="failedBadge" hidden></span></button>
+        <button data-view="audit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Audit trail</button>
+      </nav>
+      <div class="sidebar-foot">
+        <div class="muted" style="color:rgba(255,255,255,.65)">Signed in as</div>
+        <div id="adminEmail" style="overflow-wrap:anywhere"></div>
+        <button class="btn btn-sm btn-block" data-signout>Sign out</button>
+        <a href="./" target="_blank" rel="noopener" class="small" style="display:block;margin-top:.6rem;color:rgba(255,255,255,.8)">Open public schedule ↗</a>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <div class="admin-top">
+        <div><h1 id="viewTitle">Dashboard</h1><div class="muted small" id="lastLoaded"></div></div>
+        <button class="btn" id="refreshBtn" data-busy="Refreshing…">↻ Refresh</button>
+      </div>
+      <div class="alert alert-error" id="appError" hidden></div>
+
+      <!-- Dashboard -->
+      <section id="view-dashboard" data-section>
+        <div class="cards">
+          <div class="panel card"><b id="cTotal">–</b><span>Total reservations</span></div>
+          <div class="panel card c-pending"><b id="cPending">–</b><span>Pending requests</span></div>
+          <div class="panel card c-approved"><b id="cApproved">–</b><span>Approved meetings</span></div>
+          <div class="panel card c-rejected"><b id="cRejected">–</b><span>Rejected requests</span></div>
+          <div class="panel card c-today"><b id="cToday">–</b><span>Today's meetings</span></div>
+        </div>
+        <div class="dash-grid">
+          <div class="panel">
+            <div class="panel-head"><h2>Today's schedule</h2><span class="muted small" id="todayLabel"></span></div>
+            <ul class="list" id="todayList"></ul>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Awaiting approval</h2><button class="btn btn-sm" data-goto="pending">View all</button></div>
+            <ul class="list" id="pendingList"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Reservations -->
+      <section id="view-requests" data-section hidden>
+        <div class="panel">
+          <div class="filters">
+            <div class="field"><label for="fStatus">Status</label>
+              <select id="fStatus"><option value="">All</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></div>
+            <div class="field"><label for="fDate">Meeting date</label><input type="date" id="fDate"></div>
+            <div class="field grow"><label for="fSearch">Search</label><input type="search" id="fSearch" placeholder="Name, email, title, department…"></div>
+            <button class="btn" id="clearFilters">Clear</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Requestor</th><th>Position</th><th>Department</th><th>Meeting title</th><th>Date</th><th>Start</th><th>End</th><th>Attendees</th><th>Submitted</th><th>Status</th></tr></thead>
+              <tbody id="requestRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Email logs -->
+      <section id="view-emails" data-section hidden>
+        <div class="panel">
+          <div class="filters">
+            <div class="field"><label for="fEmailStatus">Delivery status</label>
+              <select id="fEmailStatus"><option value="">All</option><option value="failed">Failed</option><option value="sent">Sent</option><option value="queued">Queued</option><option value="sending">Sending</option></select></div>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>Created</th><th>Recipient</th><th>Type</th><th>Meeting</th><th>Status</th><th>Attempts</th><th>Sent at</th><th>Error</th><th></th></tr></thead>
+              <tbody id="emailRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Audit -->
+      <section id="view-audit" data-section hidden>
+        <div class="panel">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Meeting</th><th>Remarks</th></tr></thead>
+              <tbody id="auditRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Reservation detail drawer -->
+  <div class="drawer-backdrop" id="drawer" hidden>
+    <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+      <div class="drawer-head">
+        <div style="min-width:0"><div id="dStatus"></div><h2 id="dTitle" style="margin-top:.35rem;overflow-wrap:anywhere"></h2></div>
+        <button class="btn btn-ghost icon-btn" id="closeDrawer" aria-label="Close">✕</button>
+      </div>
+      <div class="drawer-body" id="dBody"></div>
+      <div class="drawer-foot" id="dFoot"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/common.js"></script>
+  <script src="assets/js/admin.js"></script>
+</body>
+</html>

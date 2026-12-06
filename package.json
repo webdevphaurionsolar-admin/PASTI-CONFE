@@ -1,0 +1,12 @@
+{
+  "name": "pasti-confe",
+  "private": true,
+  "description": "Conference Room Scheduling and Reservation System",
+  "scripts": {
+    "test": "node tests/db.test.mjs",
+    "serve": "npx --yes serve -l 5500 ."
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1"
+  }
+}
