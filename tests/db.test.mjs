@@ -16,7 +16,7 @@ await db.exec(`
   grant select on all tables in schema auth to authenticated;
 `);
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206000000_init.sql", import.meta.url), "utf8"));
-await db.exec(`grant select on all tables in schema public to authenticated;`); // Supabase default grant
+await db.exec(readFileSync(new URL("../supabase/migrations/20261206010000_grants.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
