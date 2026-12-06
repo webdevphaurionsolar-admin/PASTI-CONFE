@@ -156,6 +156,18 @@ They cover these cases:
 9. Check **Email logs**: all entries are `sent`. To test a retry, set a wrong `GMAIL_APP_PASSWORD`, trigger an email, restore the password, then press Retry.
 10. Check the layouts on a phone (Android Chrome and iOS Safari), a tablet and a desktop.
 
+## Backup, restore & Excel export
+Open the admin page and go to **Backup & export**.
+- **Download Excel (.xlsx)** saves the conference room history. You can filter it by meeting date and status. The workbook has these sheets:
+  - Summary: totals and a breakdown by department
+  - Reservations: every detail, including the attendees
+  - Attendees
+  - Audit Trail
+  - Email Logs
+- **Download backup (.json)** saves a complete copy of all the data. Make one regularly and store it safely.
+- **Restore** adds the records from a backup file back in. It only adds: existing records are kept, nothing is deleted, overlapping bookings are skipped and no emails are sent. Each restore is recorded in the Audit trail.
+- Admin accounts are not part of the backup. On a new Supabase project, repeat step 2 of the setup to create them.
+
 ## Security notes
 - Secrets (Gmail App Password, service-role key) live only in Edge Function secrets. `.gitignore` excludes `supabase/.env`.
 - The `anon` role has `REVOKE ALL` on every table. Admin reads go through RLS policies that use `is_admin()`. There are no insert, update or delete policies; all writes go through `SECURITY DEFINER` functions that validate the input.
