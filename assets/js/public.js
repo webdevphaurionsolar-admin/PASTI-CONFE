@@ -71,22 +71,20 @@ function render() {
   $("#dayTitle").textContent = (isToday ? "Today · " : "") + fmtDate(state.date);
   $("#datePicker").value = state.date;
 
-  const segs = segments(state.items);
+  // Past slots are hidden so the upcoming ones get the space; a meeting in progress stays.
+  const segs = isPast ? [] : segments(state.items).filter((g) => !(isToday && g.e <= now.minutes));
   $("#timeline").innerHTML = segs.map((g) => {
     const time = `<time>${fmtTime(g.s)} – ${fmtTime(g.e)}</time>`;
-    const past = isPast || (isToday && g.e <= now.minutes);
     const nowCls = isToday && g.s <= now.minutes && now.minutes < g.e ? " slot-now" : "";
     if (g.free) {
-      return past
-        ? `<li><div class="slot slot-free slot-past">${time}<div class="slot-label">—</div><span class="pill pill-past">Past</span></div></li>`
-        : `<li><button type="button" class="slot slot-free${nowCls}" data-start="${g.s}" data-end="${g.e}" aria-label="Available ${fmtTime(g.s)} to ${fmtTime(g.e)}. Request this time.">${time}<div class="slot-label">Tap to request</div><span class="pill pill-available">Available</span></button></li>`;
+      return `<li><button type="button" class="slot slot-free${nowCls}" data-start="${g.s}" data-end="${g.e}" aria-label="Available ${fmtTime(g.s)} to ${fmtTime(g.e)}. Request this time.">${time}<div class="slot-label">Tap to request</div><span class="pill pill-available">Available</span></button></li>`;
     }
     const approved = g.status === "approved";
-    return `<li><div class="slot slot-${approved ? "approved" : "pending"}${past ? " slot-past" : ""}${nowCls}">${time}
+    return `<li><div class="slot slot-${approved ? "approved" : "pending"}${nowCls}">${time}
       <div><div class="slot-title">${approved ? esc(g.meeting_title) : "Awaiting approval"}</div>
-      <div class="slot-meta">${approved ? "Reserved meeting" : "Time slot held by a pending request"}</div></div>
+      <div class="slot-meta">${g.department ? `<span class="slot-dept">${esc(g.department)}</span> · ` : ""}${approved ? "Reserved" : "Held by a pending request"}</div></div>
       <span class="pill pill-${approved ? "reserved" : "pending"}">${approved ? "Reserved" : "Pending"}</span></div></li>`;
-  }).join("") || `<li class="empty">No time slots.</li>`;
+  }).join("") || `<li class="empty">${isPast ? "This date has passed." : "No more time slots today. Use › to see tomorrow."}</li>`;
 
   // Side summary
   const booked = state.items.reduce((sum, b) => sum + Math.max(0, Math.min(b.e, CLOSE) - Math.max(b.s, OPEN)), 0);
@@ -224,6 +222,27 @@ async function loadFormAvailability() {
     $("#availabilityHint").textContent = "Could not check availability; it will be checked when you submit.";
   }
   fillTimes();
+}
+
+/** Re-check the chosen time against fresh data, so a slot taken meanwhile is reported at once. */
+async function recheckForm() {
+  const date = $("#f_date").value;
+  if (!date || state.submitting || !$("#doneStep").hidden) return;
+  let items;
+  try { items = await fetchSchedule(date); } catch { return; }
+  if ($("#requestSheet").hidden || date !== $("#f_date").value) return;
+  const s = $("#f_start").value && toMin($("#f_start").value), e = $("#f_end").value && toMin($("#f_end").value);
+  const clash = s !== "" && e !== "" && items.some((b) => b.s < e && s < b.e);
+  state.formItems = items;
+  if (date === state.date) { state.items = items; render(); }
+  if (!clash) return;
+  const msg = `Sorry, ${fmtTime(s)} – ${fmtTime(e)} was just taken by another request. Please choose a different time.`;
+  showStep("form");
+  fillTimes();
+  setFieldError($("#f_start"), msg);
+  $("#formError").textContent = msg;
+  $("#formError").hidden = false;
+  $("#f_start").focus();
 }
 
 // Attendee chips
@@ -365,3 +384,5 @@ loadSchedule();
 setInterval(() => document.visibilityState === "visible" && loadSchedule({ quiet: true }), CFG.REFRESH_SECONDS * 1000);
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && loadSchedule({ quiet: true }));
 setInterval(() => !$("#timeline .loading") && render(), 60000); // move the "now" highlight
+// While the request form is open, re-check the chosen time every few seconds.
+setInterval(() => document.visibilityState === "visible" && !$("#requestSheet").hidden && recheckForm(), 5000);

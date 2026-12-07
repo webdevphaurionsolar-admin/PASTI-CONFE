@@ -20,7 +20,7 @@ Browser (static HTML/CSS/vanilla JS)        Supabase
 ```
 
 - **No double booking.** A Postgres `EXCLUDE` constraint on the meeting's time range covers every `pending` and `approved` row. Postgres enforces it, so two simultaneous submissions cannot both succeed. A rejected request stops blocking its slot. When an admin approves, the server checks availability again.
-- **Anonymous visitors** get no table access. They can call only `get_public_schedule()`, which returns times, status and approved titles (no descriptions, no emails), and the `submit-reservation` function.
+- **Anonymous visitors** get no table access. They can call only `get_public_schedule()`, which returns times, status, the department and approved titles (no names, descriptions or emails), and the `submit-reservation` function.
 - **Anonymous identity.** A random UUID is stored in `localStorage` (`crs_session_id`). The server also records the IP address and user agent for auditing and rate limiting. The limits are 3 requests per hour per browser and 20 per hour per IP. A hidden honeypot field also catches bots. The public page shows a privacy notice about this.
 - **Admins** are Supabase Auth users listed in the `admins` table. Every admin action goes through `decide_reservation()`, which checks `is_admin()` in the database, so knowing the URL is not enough.
 - **Cancelling.** An admin can cancel an *approved* reservation from its detail panel. A reason is required. The requestor and every attendee are emailed (unless the meeting is already over), the slot becomes free, and the record stays in history as `cancelled`.

@@ -20,6 +20,7 @@ await db.exec(readFileSync(new URL("../supabase/migrations/20261206010000_grants
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206020000_backup_restore.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206030000_cancel.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206040000_pending_email.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261207000000_public_department.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -84,6 +85,8 @@ const pub = (await db.query(`select * from get_public_schedule($1::date)`, [day]
 await db.exec(`reset role`);
 assert.ok(pub.length >= 2 && pub.every(r => r.meeting_title === null), "pending titles hidden publicly");
 assert.ok(pub.every(r => !("meeting_description" in r) && !("requestor_email" in r)), "no private columns");
+assert.ok(pub.every(r => r.department), "department shown publicly");
+await db.exec(`set role anon`); await db.query(`select * from get_public_schedule($1::date)`, [day]); await db.exec(`reset role`); // anon can still call it
 
 // 7. Approve: emails queued for requestor + attendees, second click refused, no duplicates
 assert.equal((await asUser(ADMIN, `select decide_reservation($1,'approve','ok') s`, [id1])).rows[0].s, "approved");

@@ -502,4 +502,15 @@ document.addEventListener("keydown", (e) => {
 $("#closeDrawer").onclick = closeDetail;
 $("#drawer").onclick = (e) => { if (e.target.id === "drawer") closeDetail(); };
 
+// Auto-refresh so new requests appear without pressing Refresh.
+async function autoRefresh() {
+  if ($("#appView").hidden || document.visibilityState !== "visible" || $(".btn .spinner")) return;
+  const before = st.reservations.filter((r) => r.status === "pending").length;
+  await loadAll().catch(() => {});
+  const after = st.reservations.filter((r) => r.status === "pending").length;
+  if (after > before) toast(`${after - before} new reservation request${after - before > 1 ? "s" : ""}.`, "success");
+}
+setInterval(autoRefresh, (CFG.REFRESH_SECONDS || 30) * 1000);
+document.addEventListener("visibilitychange", autoRefresh);
+
 start();

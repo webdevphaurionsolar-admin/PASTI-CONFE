@@ -164,13 +164,14 @@ body.public { background: var(--bg) radial-gradient(var(--dots) 1px, transparent
 
 .timeline { list-style: none; margin: 0; padding: .75rem; display: grid; gap: .5rem; }
 .slot {
-  display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; align-items: center; gap: 1rem;
+  display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; align-items: center; gap: 1rem;
   padding: .8rem 1rem; border-radius: 12px; border: 1px solid var(--border); background: var(--surface);
   width: 100%; text-align: left; font: inherit; color: inherit; transition: background-color .15s, border-color .15s;
   position: relative;
 }
 .slot::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: transparent; }
-.slot time { font-weight: 600; font-variant-numeric: tabular-nums; font-size: .9rem; }
+.slot time { justify-self: start; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1rem; white-space: nowrap; padding: .3rem .65rem; border-radius: 8px; background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); }
+.slot-dept { font-weight: 600; color: var(--text); }
 .slot-free { cursor: pointer; }
 .slot-free::before { background: var(--ok); }
 .slot-free:hover { background: var(--surface-2); border-color: var(--border-strong); }
