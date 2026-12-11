@@ -21,6 +21,7 @@ await db.exec(readFileSync(new URL("../supabase/migrations/20261206020000_backup
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206030000_cancel.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206040000_pending_email.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261207000000_public_department.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261211000000_directory_limit_reminders.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -32,9 +33,9 @@ const day = (await db.query(`select ((now() at time zone 'Asia/Manila')::date + 
 let n = 0;
 const submit = (start, end, extra = {}) => db.query(
   `select public.submit_reservation($1,$2,$3,$4,$5,$6,$7::date,$8::time,$9::time,$10::text[],$11,$12::inet,$13,$14) id`,
-  [extra.name ?? "Juan Dela Cruz", extra.email ?? "Juan@Example.com", "Engineer", "IT", "Weekly sync", "Private agenda",
+  [extra.name ?? "Juan Dela Cruz", extra.email ?? "Juan@Example.com", "Engineer", extra.dept ?? `Dept-${n}`, "Weekly sync", "Private agenda",
    extra.date ?? day, start, end, extra.att ?? ["a@example.com", "B@example.com", "a@example.com"],
-   extra.session ?? `session-${String(n++).padStart(12, "0")}`, "10.0.0.1", "test", "admin@example.com"]
+   extra.session ?? `session-${String(n++).padStart(12, "0")}`, extra.ip ?? "10.0.0.1", "test", "admin@example.com"]
 ).then(r => r.rows[0].id);
 const rejects = async (p, code, label) => {
   await assert.rejects(p, e => { assert.equal(e.code, code, `${label}: ${e.message}`); return true; }, label);
@@ -125,6 +126,59 @@ await asUser(ADMIN, `select decide_reservation($1,'reject','test cleanup')`, [id
 // 11. Audit trail recorded
 assert.equal((await db.query(`select count(*)::int c from audit_log where admin_id=$1`, [ADMIN])).rows[0].c, 4);
 
+
+// 12. GBF email directory: admin import, limited public search, no table access
+const dirRows = [{ email: " Juan.Santos@GBF.com ", full_name: "Juan Santos", department: "Finance" },
+  { email: "maria.cruz@gbf.com", full_name: "Maria Cruz", department: "HR" }, { email: "not an email" },
+  ...Array.from({ length: 12 }, (_, i) => ({ email: `staff${i}@gbf.com`, department: "Operations" }))];
+await rejects(asUser(USER, `select import_directory($1)`, [JSON.stringify(dirRows)]), "42501", "non-admin import");
+const imp = (await asUser(ADMIN, `select import_directory($1) o`, [JSON.stringify(dirRows)])).rows[0].o;
+assert.equal(imp.saved, 14); assert.equal(imp.total, 14);
+const search = async (q) => { await db.exec(`set role anon`); try { return (await db.query(`select * from search_directory($1)`, [q])).rows; } finally { await db.exec(`reset role`); } };
+assert.equal((await search("ju")).length, 0, "needs 3+ characters");
+assert.equal((await search("juan"))[0].email, "juan.santos@gbf.com");
+assert.equal((await search("SANTOS"))[0].department, "Finance", "search by name, any case");
+assert.equal((await search("staff")).length, 8, "at most 8 results");
+assert.equal((await search("%%%")).length, 0, "wildcards are literal");
+await db.exec(`set role anon`);
+await rejects(db.query(`select * from directory`), "42501", "anon cannot list directory");
+assert.deepEqual((await db.query(`select * from list_departments() d`)).rows.map(r => r.d), ["Finance", "HR", "Operations"]);
+await db.exec(`reset role`);
+const rep2 = (await asUser(ADMIN, `select import_directory($1, true) o`, [JSON.stringify([{ email: "maria.cruz@gbf.com" }])])).rows[0].o;
+assert.equal(rep2.removed, 13); assert.equal(rep2.total, 1);
+assert.equal((await db.query(`select department from directory`)).rows[0].department, "HR", "merge keeps department");
+
+// 13. Max 5 active meetings per department per week
+const wk = (await db.query(`select ($1::date + 14)::text d`, [day])).rows[0].d;
+const sales = [];
+for (const [s, e] of [["08:00", "08:30"], ["09:00", "09:30"], ["10:00", "10:30"], ["11:00", "11:30"], ["13:00", "13:30"]])
+  sales.push(await submit(s, e, { date: wk, dept: "Sales", ip: "10.0.0.2" }));
+await rejects(submit("14:00", "14:30", { date: wk, dept: " sales ", ip: "10.0.0.2" }), "P0001", "6th in a week");
+const other = (await db.query(`select ($1::date + 7)::text d`, [wk])).rows[0].d;
+await submit("14:00", "14:30", { date: other, dept: "Sales", ip: "10.0.0.2" }); // next week is fine
+await asUser(ADMIN, `select decide_reservation($1,'reject','limit test')`, [sales[0]]);
+await submit("14:00", "14:30", { date: wk, dept: "Sales", ip: "10.0.0.2" }); // a rejected one frees a place
+
+// 14. 30-minute reminders: once per person, skipped if approved too late
+const mkMeeting = async (approvedAgo) => (await db.query(`
+  with t as (select (now() at time zone 'Asia/Manila') + interval '20 minutes' ts)
+  insert into reservations (requestor_name, requestor_email, job_position, department, meeting_title, meeting_description,
+    meeting_date, start_time, end_time, status, anon_session_id, approved_at)
+  select 'Rem Inder', 'rem@example.com', 'QA', 'QA', 'Reminder test', 'x', ts::date, ts::time, '23:59:59', 'approved',
+    'reminder-session-000001', now() - $1::interval from t returning id`, [approvedAgo])).rows[0].id;
+const remId = await mkMeeting("2 hours");
+await db.query(`insert into meeting_attendees (reservation_id, attendee_email) values ($1, 'att@example.com'), ($1, 'rem@example.com')`, [remId]);
+assert.deepEqual((await db.query(`select * from queue_due_reminders() id`)).rows.map(r => r.id), [remId]);
+assert.deepEqual((await db.query(`select email_type t from email_logs where reservation_id=$1 order by 1`, [remId])).rows.map(r => r.t),
+  ["reminder_attendee", "reminder_requestor"]);
+assert.equal((await db.query(`select * from queue_due_reminders()`)).rows.length, 0, "no second reminder");
+await db.exec(`update reservations set status = 'rejected', admin_remarks = 'x' where id = '${remId}'`);
+await mkMeeting("5 minutes");
+assert.equal((await db.query(`select * from queue_due_reminders()`)).rows.length, 0, "approved too late: no reminder");
+await db.exec(`set role anon`);
+await rejects(db.query(`select * from queue_due_reminders()`), "42501", "anon cannot queue reminders");
+assert.ok(Array.isArray((await db.query(`select * from get_public_month($1::date, $1::date + 30)`, [day])).rows), "month view for anon");
+await db.exec(`reset role`);
 
 // 11. Backup -> wipe -> restore round trip (merge, never overwrite)
 const backup = (await db.query(`select jsonb_build_object('format','crs-backup','version',1,

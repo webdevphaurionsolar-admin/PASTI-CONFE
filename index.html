@@ -35,8 +35,20 @@
   </header>
 
   <main class="public-layout">
-    <!-- Schedule -->
-    <section class="panel" aria-labelledby="dayTitle">
+    <!-- Month calendar: pick a day to see its schedule -->
+    <section class="panel cal" aria-labelledby="calTitle">
+      <div class="cal-head">
+        <button type="button" class="btn icon-btn" id="calPrev" aria-label="Previous month">‹</button>
+        <h2 id="calTitle">Calendar</h2>
+        <button type="button" class="btn icon-btn" id="calNext" aria-label="Next month">›</button>
+      </div>
+      <div class="cal-grid cal-dow" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div class="cal-grid" id="calDays"></div>
+      <div class="cal-key muted small"><b class="d-ok">2</b> reserved <b class="d-pend">1</b> pending</div>
+    </section>
+
+    <!-- Schedule of the selected day -->
+    <section class="panel day-panel" id="dayPanel" aria-labelledby="dayTitle">
       <div class="panel-head">
         <div>
           <h1 class="day-title" id="dayTitle">Today</h1>
@@ -106,7 +118,7 @@
               <div class="field"><label class="req" for="f_email">GBF account / Gmail address</label><input id="f_email" name="requestor_email" type="email" inputmode="email" autocomplete="email" maxlength="254" required></div>
               <div class="row-2">
                 <div class="field"><label class="req" for="f_position">Position</label><input id="f_position" name="job_position" maxlength="120" required></div>
-                <div class="field"><label class="req" for="f_department">Department</label><input id="f_department" name="department" maxlength="120" required></div>
+                <div class="field"><label class="req" for="f_department">Department</label><input id="f_department" name="department" maxlength="120" list="deptList" autocomplete="off" required><datalist id="deptList"></datalist></div>
               </div>
               <div class="field">
                 <label class="req" for="f_attendee">Attendees' email addresses</label>
@@ -114,7 +126,7 @@
                   <input id="f_attendee" type="email" inputmode="email" placeholder="name@example.com" autocomplete="off">
                   <button type="button" class="btn" id="addAttendee">Add</button>
                 </div>
-                <div class="hint">Press Enter or tap Add. You can paste several addresses separated by commas.</div>
+                <div class="hint">Type 3+ letters of a name or GBF email to search, or type any address and press Enter / Add.</div>
                 <div class="chips" id="attendeeChips"></div>
               </div>
             </fieldset>

@@ -119,6 +119,17 @@ export function buildEmail(type: string, r: Reservation) {
             ["Attendees", attendees],
           ]),
       };
+    case "reminder_requestor":
+    case "reminder_attendee":
+      return {
+        subject: `Reminder: ${r.meeting_title} starts at ${fmtTime(r.start_time)} today`,
+        html: layout("#242424", "Your meeting starts in about 30 minutes",
+          `This is a reminder for your approved meeting in the ${esc(ROOM())}.`, [
+            ["Meeting title", esc(r.meeting_title)], ...when(r), ["Location", esc(ROOM())],
+            ["Requested by", `${esc(r.requestor_name)} (${esc(r.requestor_email)})`],
+            ["Department", esc(r.department)],
+          ]),
+      };
     case "approval_requestor":
     case "approval_attendee":
       return {

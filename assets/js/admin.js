@@ -16,6 +16,8 @@ const EMAIL_TYPES = {
   approval_requestor: "Approval → requestor",
   approval_attendee: "Approval → attendee",
   rejection_requestor: "Rejection → requestor",
+  reminder_requestor: "30-min reminder → requestor",
+  reminder_attendee: "30-min reminder → attendee",
   cancellation_requestor: "Cancellation → requestor",
   cancellation_attendee: "Cancellation → attendee",
 };
@@ -105,7 +107,7 @@ function renderAll() {
 }
 
 // ---------- Views ----------
-const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail", backup: "Backup & export" };
+const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail", backup: "Backup & export", directory: "Email directory" };
 const STATUS_TITLES = { "": "All reservations", pending: "Pending requests", approved: "Approved reservations", rejected: "Rejected requests", cancelled: "Cancelled reservations" };
 
 function setView(view, status) {
@@ -116,6 +118,7 @@ function setView(view, status) {
     b.dataset.view === view && (view !== "requests" || b.dataset.status === $("#fStatus").value)));
   $("#viewTitle").textContent = view === "requests" ? STATUS_TITLES[$("#fStatus").value] : TITLES[view];
   renderRequests();
+  if (view === "directory") loadDirectory();
   window.scrollTo(0, 0);
 }
 
@@ -179,7 +182,7 @@ const retryButton = (e) => e.delivery_status === "failed" || (e.delivery_status 
   ? `<button class="btn btn-sm" data-retry="${e.id}" data-res="${e.reservation_id}" data-busy="Sending…">Retry</button>` : "";
 
 function renderAudit() {
-  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup", cancel: "Cancelled" };
+  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup", cancel: "Cancelled", directory_import: "Imported email directory" };
   $("#auditRows").innerHTML = st.audit.map((a) => `
     <tr>
       <td class="nowrap" data-label="When">${fmtDateTime(a.created_at)}</td>
@@ -475,6 +478,44 @@ async function exportExcel() {
   XLSX.writeFile(wb, `conference-room-history-${from || "all"}${to ? `-to-${to}` : ""}-${stamp()}.xlsx`);
   toast(`Excel file downloaded: ${res.length} reservations.`, "success");
 }
+
+// ---------- GBF email directory ----------
+let directory = [];
+async function loadDirectory() {
+  try { directory = await fetchAll("directory", "*", "email"); } catch (e) { return toast(e.message, "error"); }
+  renderDirectory();
+}
+function renderDirectory() {
+  const q = $("#dirSearch").value.trim().toLowerCase();
+  const rows = directory.filter((d) => !q || `${d.email} ${d.full_name ?? ""} ${d.department ?? ""}`.toLowerCase().includes(q));
+  $("#dirCount").textContent = `(${directory.length})`;
+  $("#dirRows").innerHTML = rows.slice(0, 500).map((d) => `<tr><td class="primary-cell" data-label="Email">${esc(d.email)}</td>
+    <td data-label="Name">${esc(d.full_name || "—")}</td><td data-label="Department">${esc(d.department || "—")}</td></tr>`).join("")
+    || `<tr><td colspan="3" class="empty">${directory.length ? "No matches." : "No emails yet. Import your GBF list on the left."}</td></tr>`;
+}
+/** Lines of "email[, name[, department]]", separated by commas, semicolons or tabs (Excel paste). */
+function parseDirectory(text) {
+  return text.split(/\r?\n/).map((line) => {
+    const parts = line.split(/\t|,|;/).map((p) => p.trim()).filter(Boolean);
+    const i = parts.findIndex((p) => p.includes("@"));
+    if (i < 0) return null;
+    const [full_name = "", department = ""] = parts.filter((_, j) => j !== i);
+    return { email: parts[i].toLowerCase(), full_name, department };
+  }).filter(Boolean);
+}
+async function importDirectory(btn) {
+  const rows = parseDirectory($("#dirPaste").value);
+  if (!rows.length) return toast("No email addresses found in the pasted text.", "error");
+  const replace = $("#dirReplace").checked;
+  if (replace && !confirm(`Replace the whole directory with these ${rows.length} people?\n\nEveryone not in this list will be removed.`)) return;
+  const { data, error } = await busy(btn, () => sb.rpc("import_directory", { p_rows: rows, p_replace: replace }));
+  if (error) return toast(error.message, "error");
+  $("#dirResult").innerHTML = `<div class="alert alert-info">Saved <b>${data.saved}</b>${data.removed ? ` · removed ${data.removed}` : ""} · directory now has <b>${data.total}</b> people.</div>`;
+  $("#dirPaste").value = "";
+  await loadDirectory();
+}
+$("#dirImport").onclick = (e) => importDirectory(e.currentTarget);
+$("#dirSearch").oninput = renderDirectory;
 
 const guard = (fn) => (e) => fn(e.currentTarget).catch((err) => toast(err.message || String(err), "error"));
 $("#exportExcel").onclick = guard((btn) => busy(btn, exportExcel));

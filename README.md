@@ -25,6 +25,9 @@ Browser (static HTML/CSS/vanilla JS)        Supabase
 - **Admins** are Supabase Auth users listed in the `admins` table. Every admin action goes through `decide_reservation()`, which checks `is_admin()` in the database, so knowing the URL is not enough.
 - **Cancelling.** An admin can cancel an *approved* reservation from its detail panel. A reason is required. The requestor and every attendee are emailed (unless the meeting is already over), the slot becomes free, and the record stays in history as `cancelled`.
 - **Who gets which email.** New request: the admin, plus a "pending" copy to the requestor. Approved: requestor and attendees. Rejected: requestor only. Cancelled: requestor and attendees.
+- **Weekly limit.** Each department can have at most 5 active (pending or approved) meetings per week (Monday–Sunday). Rejected and cancelled ones don't count. Department names are compared ignoring case and spaces.
+- **GBF email directory.** Admin → **Email directory**: paste the list (`email`, or `email, name, department`; Excel columns work). Employees get a search dropdown (3+ letters, max 8 results, so the full list is never exposed) for their own email and attendees; picking their own email fills name and department. Any other address can still be typed.
+- **30-minute reminders.** A `pg_cron` job calls the `send-reminders` Edge Function every 5 minutes. Requestor and attendees of an approved meeting get one reminder about 30 minutes before it starts (skipped if it was approved less than 30 minutes before).
 - **Emails** are written to `email_logs` (status `queued`) in the same transaction as the decision, then sent. An `unique(reservation, recipient, type)` constraint and an atomic claim prevent duplicates. A reservation can be decided only once. Failed emails can be retried from **Email logs**.
 
 ## Files
@@ -37,7 +40,8 @@ Browser (static HTML/CSS/vanilla JS)        Supabase
 | `assets/js/common.js`, `assets/css/styles.css` | Shared helpers and responsive styles |
 | `supabase/migrations/20261206000000_init.sql` | Tables, constraints, indexes, RLS, functions |
 | `supabase/functions/submit-reservation` | Public request endpoint + admin notification |
-| `supabase/functions/admin-action` | Approve / reject / retry email |
+| `supabase/functions/admin-action` | Approve / reject / cancel / retry email |
+| `supabase/functions/send-reminders` | 30-minute reminders (run by pg_cron) |
 | `supabase/functions/_shared/common.ts` | Gmail SMTP + HTML email templates |
 | `supabase/.env.example` | Secret names for the Edge Functions |
 | `tests/db.test.mjs` | Automated database tests (runs the real SQL in PGlite) |

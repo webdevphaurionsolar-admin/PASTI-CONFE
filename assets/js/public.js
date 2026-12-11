@@ -27,6 +27,8 @@ const fetchSchedule = (date) => postJSON("/rest/v1/rpc/get_public_schedule", { p
   .then((rows) => rows.map((r) => ({ ...r, s: toMin(r.start_time), e: toMin(r.end_time) })));
 
 async function loadSchedule({ quiet = false } = {}) {
+  if (cal.month !== state.date.slice(0, 7)) cal.month = state.date.slice(0, 7);
+  loadMonth();
   if (!quiet) $("#timeline").innerHTML = `<li class="loading"><span class="spinner"></span> Loading schedule…</li>`;
   try {
     const date = state.date;
@@ -41,6 +43,34 @@ async function loadSchedule({ quiet = false } = {}) {
     $("#scheduleError").hidden = false;
     if (!quiet) $("#timeline").innerHTML = "";
   }
+}
+
+// ---------- Month calendar ----------
+const cal = { month: state.date.slice(0, 7), counts: {} };
+const shiftMonth = (m, n) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7); };
+async function loadMonth() {
+  const m = cal.month, from = `${m}-01`, to = addDays(`${shiftMonth(m, 1)}-01`, -1);
+  try {
+    const rows = await postJSON("/rest/v1/rpc/get_public_month", { p_from: from, p_to: to });
+    if (m !== cal.month) return;
+    cal.counts = Object.fromEntries(rows.map((r) => [r.meeting_date, r]));
+  } catch { /* the day view shows the error */ }
+  renderCal();
+}
+function renderCal() {
+  const [y, mo] = cal.month.split("-").map(Number);
+  const lead = (new Date(Date.UTC(y, mo - 1, 1)).getUTCDay() + 6) % 7; // weeks start on Monday
+  const days = new Date(Date.UTC(y, mo, 0)).getUTCDate(), today = manilaNow().date;
+  $("#calTitle").textContent = new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+  let html = "<span></span>".repeat(lead);
+  for (let d = 1; d <= days; d++) {
+    const date = `${cal.month}-${String(d).padStart(2, "0")}`, c = cal.counts[date], n = c ? c.approved + c.pending : 0;
+    const cls = `${date === state.date ? " selected" : ""}${date === today ? " today" : ""}${date < today ? " past" : ""}`;
+    html += `<button type="button" class="cal-day${cls}" data-date="${date}" aria-pressed="${date === state.date}"
+      aria-label="${esc(fmtDate(date))}${n ? `, ${n} booking${n > 1 ? "s" : ""}` : ""}"><span>${d}</span>${n ? `<i class="cal-dots">${
+      c.approved ? `<b class="d-ok">${c.approved}</b>` : ""}${c.pending ? `<b class="d-pend">${c.pending}</b>` : ""}</i>` : ""}</button>`;
+  }
+  $("#calDays").innerHTML = html;
 }
 
 // ---------- Rendering ----------
@@ -74,10 +104,12 @@ function render() {
   // Past slots are hidden so the upcoming ones get the space; a meeting in progress stays.
   const segs = isPast ? [] : segments(state.items).filter((g) => !(isToday && g.e <= now.minutes));
   $("#timeline").innerHTML = segs.map((g) => {
-    const time = `<time>${fmtTime(g.s)} – ${fmtTime(g.e)}</time>`;
+    // Compact range: "10:00 – 10:30 AM" when both ends share AM/PM.
+    const [a, b] = [fmtTime(g.s), fmtTime(g.e)], same = a.slice(-2) === b.slice(-2);
+    const time = `<time>${same ? a.slice(0, -3) : a} – ${b}</time>`;
     const nowCls = isToday && g.s <= now.minutes && now.minutes < g.e ? " slot-now" : "";
     if (g.free) {
-      return `<li><button type="button" class="slot slot-free${nowCls}" data-start="${g.s}" data-end="${g.e}" aria-label="Available ${fmtTime(g.s)} to ${fmtTime(g.e)}. Request this time.">${time}<div class="slot-label">Tap to request</div><span class="pill pill-available">Available</span></button></li>`;
+      return `<li><button type="button" class="slot slot-free${nowCls}" data-start="${g.s}" data-end="${g.e}" aria-label="Available ${fmtTime(g.s)} to ${fmtTime(g.e)}. Request this time.">${time}<span class="pill pill-available">Available</span></button></li>`;
     }
     const approved = g.status === "approved";
     return `<li><div class="slot slot-${approved ? "approved" : "pending"}${nowCls}">${time}
@@ -113,6 +145,7 @@ function render() {
   $("#nowLabel").textContent = label;
   $("#nowState").innerHTML = `<span class="dot dot-${st[0]}"></span> ${st[1]}`;
   $("#nowDetail").innerHTML = detail;
+  renderCal();
 }
 
 function tickClock() {
@@ -219,6 +252,60 @@ async function recheckForm() {
   $("#f_start").focus();
 }
 
+// ---------- GBF email search (directory) ----------
+/** Dropdown of directory matches under an input; needs 3+ characters, shows at most 8 (server-limited). */
+function attachSuggest(input, onPick) {
+  const wrap = document.createElement("div"), list = document.createElement("ul");
+  wrap.className = "suggest"; list.className = "suggest-list"; list.hidden = true; list.setAttribute("role", "listbox");
+  input.replaceWith(wrap); wrap.append(input, list);
+  input.setAttribute("autocomplete", "off"); input.setAttribute("aria-autocomplete", "list");
+  let items = [], active = -1, timer, seq = 0;
+  const close = () => { list.hidden = true; active = -1; };
+  const draw = () => {
+    list.innerHTML = items.map((d, i) => `<li role="option" data-i="${i}"${i === active ? ' class="active" aria-selected="true"' : ""}>
+      <b>${esc(d.email)}</b>${d.full_name || d.department ? `<span>${esc([d.full_name, d.department].filter(Boolean).join(" · "))}</span>` : ""}</li>`).join("");
+    list.hidden = !items.length;
+  };
+  const pick = (d) => { close(); items = []; onPick(d); };
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim().split(/[,;\s]+/).pop() || "";
+    if (q.length < 3) { items = []; seq++; return close(); }
+    timer = setTimeout(async () => {
+      const my = ++seq;
+      let rows = [];
+      try { rows = await postJSON("/rest/v1/rpc/search_directory", { q }); } catch { /* typing still works */ }
+      if (my === seq) { items = rows; active = -1; draw(); }
+    }, 200);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      draw();
+    } else if (e.key === "Enter" && active >= 0) { e.preventDefault(); e.stopImmediatePropagation(); pick(items[active]); }
+    else if (e.key === "Escape") { e.stopPropagation(); close(); }
+  });
+  list.addEventListener("pointerdown", (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
+  input.addEventListener("blur", () => setTimeout(close, 150));
+}
+attachSuggest($("#f_email"), (d) => {
+  $("#f_email").value = d.email;
+  if (!$("#f_name").value.trim() && d.full_name) $("#f_name").value = d.full_name;
+  if (d.department) $("#f_department").value = d.department;
+  setFieldError($("#f_email"), "");
+});
+attachSuggest($("#f_attendee"), (d) => {
+  const input = $("#f_attendee");
+  input.value = input.value.replace(/[^,;\s]*$/, d.email);
+  addAttendees(input.value);
+  input.focus();
+});
+postJSON("/rest/v1/rpc/list_departments", {})
+  .then((rows) => { $("#deptList").innerHTML = rows.map((d) => `<option value="${esc(d)}"></option>`).join(""); })
+  .catch(() => {});
+
 // Attendee chips
 function addAttendees(raw) {
   const bad = [];
@@ -320,6 +407,14 @@ $("#nextDay").onclick = () => goTo(addDays(state.date, 1));
 $("#todayBtn").onclick = () => goTo(manilaNow().date);
 $("#datePicker").onchange = (e) => e.target.value && goTo(e.target.value);
 $$("[data-request]").forEach((b) => (b.onclick = () => openSheet()));
+$("#calPrev").onclick = () => { cal.month = shiftMonth(cal.month, -1); loadMonth(); };
+$("#calNext").onclick = () => { cal.month = shiftMonth(cal.month, 1); loadMonth(); };
+$("#calDays").onclick = (e) => {
+  const b = e.target.closest("[data-date]");
+  if (!b) return;
+  goTo(b.dataset.date);
+  if (matchMedia("(max-width: 960px)").matches) $("#dayPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+};
 $("#timeline").addEventListener("click", (e) => {
   const slot = e.target.closest("button.slot-free");
   if (slot) openSheet({ date: state.date, start: +slot.dataset.start, end: +slot.dataset.end });

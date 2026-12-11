@@ -49,6 +49,7 @@
         <button data-view="requests" data-status="rejected"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6 6 18M6 6l12 12"/></svg>Rejected</button>
         <button data-view="requests" data-status="cancelled"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>Cancelled</button>
         <button data-view="emails"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email logs <span class="badge" id="failedBadge" hidden></span></button>
+        <button data-view="directory"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg>Email directory</button>
         <button data-view="backup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg>Backup &amp; export</button>
         <button data-view="audit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Audit trail</button>
       </nav>
@@ -131,6 +132,33 @@
               <thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Meeting</th><th>Remarks</th></tr></thead>
               <tbody id="auditRows"></tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- GBF email directory -->
+      <section id="view-directory" data-section hidden>
+        <div class="tools-grid">
+          <div class="panel">
+            <div class="panel-head"><h2>Import GBF emails</h2></div>
+            <div class="panel-body">
+              <p class="muted small" style="margin-bottom:1rem">Paste one person per line: <b>email</b>, or <b>email, full name, department</b>. You can copy the columns straight from Excel. Employees can then search these emails in the request form. The department fills in automatically when they pick their own email.</p>
+              <div class="field"><label for="dirPaste">Email list</label>
+                <textarea id="dirPaste" style="min-height:160px" placeholder="juan.santos@gbf.com, Juan Santos, Finance&#10;maria.cruz@gbf.com, Maria Cruz, HR"></textarea></div>
+              <label class="check" style="display:flex;gap:.5rem;align-items:flex-start;margin-bottom:1rem"><input type="checkbox" id="dirReplace" style="width:auto;margin-top:.2rem"> <span class="small">Replace the whole list (people not in this list are removed)</span></label>
+              <div id="dirResult"></div>
+              <button class="btn btn-primary btn-block" id="dirImport" data-busy="Importing…">Import list</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Directory <span class="muted small" id="dirCount"></span></h2></div>
+            <div class="panel-body" style="padding-bottom:0"><div class="field"><label for="dirSearch">Search</label><input type="search" id="dirSearch" placeholder="Name, email or department"></div></div>
+            <div class="table-wrap" style="max-height:420px;overflow:auto">
+              <table class="data">
+                <thead><tr><th>Email</th><th>Name</th><th>Department</th></tr></thead>
+                <tbody id="dirRows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
