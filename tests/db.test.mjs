@@ -22,6 +22,7 @@ await db.exec(readFileSync(new URL("../supabase/migrations/20261206030000_cancel
 await db.exec(readFileSync(new URL("../supabase/migrations/20261206040000_pending_email.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261207000000_public_department.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261211000000_directory_limit_reminders.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261211010000_department_limits.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -158,6 +159,24 @@ const other = (await db.query(`select ($1::date + 7)::text d`, [wk])).rows[0].d;
 await submit("14:00", "14:30", { date: other, dept: "Sales", ip: "10.0.0.2" }); // next week is fine
 await asUser(ADMIN, `select decide_reservation($1,'reject','limit test')`, [sales[0]]);
 await submit("14:00", "14:30", { date: wk, dept: "Sales", ip: "10.0.0.2" }); // a rejected one frees a place
+// Admin can raise, remove or set per-department limits ('*' = default)
+await rejects(asUser(USER, `select set_department_limit('Sales', null)`), "42501", "non-admin limit");
+await rejects(asUser(ADMIN, `select set_department_limit('Sales', 0)`), "P0001", "limit 0");
+await rejects(submit("15:00", "15:30", { date: wk, dept: "Sales", ip: "10.0.0.2" }), "P0001", "still 5");
+await asUser(ADMIN, `select set_department_limit(' SALES ', null)`); // unlimited for Sales
+await submit("15:00", "15:30", { date: wk, dept: "Sales", ip: "10.0.0.2" });
+await submit("16:00", "16:30", { date: wk, dept: "Sales", ip: "10.0.0.2" });
+await asUser(ADMIN, `select set_department_limit('*', 1)`); // default 1 for everyone else
+await submit("08:00", "08:30", { date: other, dept: "Legal", ip: "10.0.0.2" });
+await rejects(submit("09:00", "09:30", { date: other, dept: "Legal", ip: "10.0.0.2" }), "P0001", "default limit 1");
+await asUser(ADMIN, `select remove_department_limit('Sales')`);
+await rejects(submit("17:00", "17:30", { date: wk, dept: "Sales", ip: "10.0.0.2" }), "P0001", "Sales back to default");
+await asUser(ADMIN, `select set_department_limit('*', null)`); // default unlimited
+await submit("09:00", "09:30", { date: other, dept: "Legal", ip: "10.0.0.2" });
+await db.exec(`set role anon`);
+await rejects(db.query(`select * from department_limits`), "42501", "anon cannot read limits");
+await rejects(db.query(`select department_weekly_limit('x')`), "42501", "anon cannot call limit lookup");
+await db.exec(`reset role`);
 
 // 14. 30-minute reminders: once per person, skipped if approved too late
 const mkMeeting = async (approvedAgo) => (await db.query(`

@@ -107,7 +107,7 @@ function renderAll() {
 }
 
 // ---------- Views ----------
-const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail", backup: "Backup & export", directory: "Email directory" };
+const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail", backup: "Backup & export", directory: "Email directory", limits: "Meeting limits" };
 const STATUS_TITLES = { "": "All reservations", pending: "Pending requests", approved: "Approved reservations", rejected: "Rejected requests", cancelled: "Cancelled reservations" };
 
 function setView(view, status) {
@@ -119,6 +119,7 @@ function setView(view, status) {
   $("#viewTitle").textContent = view === "requests" ? STATUS_TITLES[$("#fStatus").value] : TITLES[view];
   renderRequests();
   if (view === "directory") loadDirectory();
+  if (view === "limits") loadLimits();
   window.scrollTo(0, 0);
 }
 
@@ -182,7 +183,7 @@ const retryButton = (e) => e.delivery_status === "failed" || (e.delivery_status 
   ? `<button class="btn btn-sm" data-retry="${e.id}" data-res="${e.reservation_id}" data-busy="Sending…">Retry</button>` : "";
 
 function renderAudit() {
-  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup", cancel: "Cancelled", directory_import: "Imported email directory" };
+  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup", cancel: "Cancelled", directory_import: "Imported email directory", set_limit: "Changed meeting limit", remove_limit: "Removed meeting limit" };
   $("#auditRows").innerHTML = st.audit.map((a) => `
     <tr>
       <td class="nowrap" data-label="When">${fmtDateTime(a.created_at)}</td>
@@ -478,6 +479,54 @@ async function exportExcel() {
   XLSX.writeFile(wb, `conference-room-history-${from || "all"}${to ? `-to-${to}` : ""}-${stamp()}.xlsx`);
   toast(`Excel file downloaded: ${res.length} reservations.`, "success");
 }
+
+// ---------- Weekly meeting limits ----------
+let limits = [];
+const limText = (n) => (n == null ? "No limit" : `${n} per week`);
+async function loadLimits() {
+  const { data, error } = await sb.from("department_limits").select("*").order("department");
+  if (error) return toast(error.message, "error");
+  limits = data;
+  const def = limits.find((l) => l.department === "*");
+  const defVal = def ? def.weekly_limit : 5;
+  $("#limDefaultNow").textContent = limText(defVal);
+  $("#limDefault").value = defVal ?? ""; $("#limDefaultNone").checked = defVal == null; $("#limDefault").disabled = defVal == null;
+  // Active meetings per department in the current week (Mon–Sun, Manila time)
+  const today = manilaNow().date, dow = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const mon = addDays(today, -dow), sun = addDays(mon, 6), used = {}, names = {};
+  for (const r of st.reservations) {
+    const k = r.department.trim().toLowerCase();
+    names[k] ??= r.department.trim();
+    if (["pending", "approved"].includes(r.status) && r.meeting_date >= mon && r.meeting_date <= sun) used[k] = (used[k] || 0) + 1;
+  }
+  $("#limDeptList").innerHTML = Object.values(names).sort().map((d) => `<option value="${esc(d)}"></option>`).join("");
+  const rows = limits.filter((l) => l.department !== "*");
+  $("#limRows").innerHTML = rows.map((l) => `<tr><td class="primary-cell" data-label="Department">${esc(names[l.department] || l.department)}</td>
+      <td data-label="Limit">${esc(limText(l.weekly_limit))}</td><td data-label="This week">${used[l.department] || 0}</td>
+      <td><button class="btn btn-sm" data-remove-limit="${esc(l.department)}">Remove</button></td></tr>`).join("")
+    || `<tr><td colspan="4" class="empty">No department overrides. Every department uses the default.</td></tr>`;
+}
+async function saveLimit(btn, dept, valueEl, noneEl) {
+  const none = noneEl.checked, n = Number(valueEl.value);
+  if (!dept.trim()) return toast("Enter a department.", "error");
+  if (!none && !(Number.isInteger(n) && n >= 1 && n <= 1000)) return toast("Enter a number from 1 to 1000, or tick No limit.", "error");
+  const { error } = await busy(btn, () => sb.rpc("set_department_limit", { p_department: dept, p_limit: none ? null : n }));
+  if (error) return toast(error.message, "error");
+  toast(`${dept === "*" ? "Default" : dept}: ${limText(none ? null : n)}.`, "success");
+  if (dept !== "*") $("#limDept").value = "";
+  await loadLimits();
+}
+$("#limDefaultNone").onchange = (e) => ($("#limDefault").disabled = e.target.checked);
+$("#limNone").onchange = (e) => ($("#limValue").disabled = e.target.checked);
+$("#limDefaultSave").onclick = (e) => saveLimit(e.currentTarget, "*", $("#limDefault"), $("#limDefaultNone"));
+$("#limSave").onclick = (e) => saveLimit(e.currentTarget, $("#limDept").value.trim(), $("#limValue"), $("#limNone"));
+$("#limRows").onclick = async (e) => {
+  const b = e.target.closest("[data-remove-limit]");
+  if (!b || !confirm("Remove this department's limit? It will use the default again.")) return;
+  const { error } = await sb.rpc("remove_department_limit", { p_department: b.dataset.removeLimit });
+  if (error) return toast(error.message, "error");
+  await loadLimits();
+};
 
 // ---------- GBF email directory ----------
 let directory = [];

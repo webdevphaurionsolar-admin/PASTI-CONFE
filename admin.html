@@ -49,6 +49,7 @@
         <button data-view="requests" data-status="rejected"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6 6 18M6 6l12 12"/></svg>Rejected</button>
         <button data-view="requests" data-status="cancelled"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>Cancelled</button>
         <button data-view="emails"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Email logs <span class="badge" id="failedBadge" hidden></span></button>
+        <button data-view="limits"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 21V14M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>Meeting limits</button>
         <button data-view="directory"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg>Email directory</button>
         <button data-view="backup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg>Backup &amp; export</button>
         <button data-view="audit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Audit trail</button>
@@ -132,6 +133,41 @@
               <thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Meeting</th><th>Remarks</th></tr></thead>
               <tbody id="auditRows"></tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Weekly meeting limits -->
+      <section id="view-limits" data-section hidden>
+        <div class="tools-grid">
+          <div class="panel">
+            <div class="panel-head"><h2>Default limit</h2></div>
+            <div class="panel-body">
+              <p class="muted small" style="margin-bottom:1rem">Most pending + approved meetings <b>each department</b> may have per week (Monday–Sunday). Rejected and cancelled meetings don't count. Current: <b id="limDefaultNow">…</b></p>
+              <div class="row-2" style="align-items:end">
+                <div class="field"><label for="limDefault">Meetings per week</label><input type="number" id="limDefault" min="1" max="1000" inputmode="numeric"></div>
+                <label class="field" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="limDefaultNone" style="width:auto"> No limit</label>
+              </div>
+              <button class="btn btn-primary btn-block" id="limDefaultSave" data-busy="Saving…">Save default</button>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Per-department limit</h2></div>
+            <div class="panel-body">
+              <p class="muted small" style="margin-bottom:1rem">Overrides the default for one department, for example <b>No limit</b> for a department with urgent meetings.</p>
+              <div class="field"><label for="limDept">Department</label><input id="limDept" list="limDeptList" autocomplete="off" maxlength="120"><datalist id="limDeptList"></datalist></div>
+              <div class="row-2" style="align-items:end">
+                <div class="field"><label for="limValue">Meetings per week</label><input type="number" id="limValue" min="1" max="1000" inputmode="numeric"></div>
+                <label class="field" style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="limNone" style="width:auto"> No limit</label>
+              </div>
+              <button class="btn btn-primary btn-block" id="limSave" data-busy="Saving…">Save department limit</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data">
+                <thead><tr><th>Department</th><th>Limit per week</th><th>Booked this week</th><th></th></tr></thead>
+                <tbody id="limRows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>

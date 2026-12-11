@@ -68,7 +68,7 @@ function renderCal() {
     const cls = `${date === state.date ? " selected" : ""}${date === today ? " today" : ""}${date < today ? " past" : ""}`;
     html += `<button type="button" class="cal-day${cls}" data-date="${date}" aria-pressed="${date === state.date}"
       aria-label="${esc(fmtDate(date))}${n ? `, ${n} booking${n > 1 ? "s" : ""}` : ""}"><span>${d}</span>${n ? `<i class="cal-dots">${
-      c.approved ? `<b class="d-ok">${c.approved}</b>` : ""}${c.pending ? `<b class="d-pend">${c.pending}</b>` : ""}</i>` : ""}</button>`;
+      c.approved ? `<b class="d-ok">${c.approved}<span class="w"> reserved</span></b>` : ""}${c.pending ? `<b class="d-pend">${c.pending}<span class="w"> pending</span></b>` : ""}</i>` : ""}</button>`;
   }
   $("#calDays").innerHTML = html;
 }
