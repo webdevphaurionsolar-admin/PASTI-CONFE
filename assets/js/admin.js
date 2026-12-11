@@ -22,7 +22,7 @@ const EMAIL_TYPES = {
   cancellation_attendee: "Cancellation → attendee",
 };
 const timeRange = (r) => `${fmtTime(r.start_time)} – ${fmtTime(r.end_time)}`;
-const showOnly = (id) => ["#bootView", "#loginView", "#appView"].forEach((v) => ($(v).hidden = v !== id));
+const showOnly = (id) => ["#bootView", "#loginView", "#passwordView", "#appView"].forEach((v) => ($(v).hidden = v !== id));
 
 // ---------- Auth ----------
 async function start() {
@@ -59,6 +59,11 @@ sb.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") showOnly("#lo
 
 async function enterApp(session) {
   $("#adminEmail").textContent = session.user.email;
+  if (session.user.user_metadata?.must_change_password) return showPassword(true);
+  const { data: role } = await sb.rpc("my_admin_role");
+  st.role = role;
+  $("#adminRole").textContent = role === "developer" ? "Developer" : "Administrator";
+  $("#navAdmins").hidden = role !== "developer";
   showOnly("#appView");
   await loadAll();
   const m = location.hash.match(/^#r=([0-9a-f-]{36})$/i); // deep link from the admin email
@@ -107,7 +112,7 @@ function renderAll() {
 }
 
 // ---------- Views ----------
-const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail", backup: "Backup & export", directory: "Email directory", limits: "Meeting limits" };
+const TITLES = { dashboard: "Dashboard", emails: "Email logs", audit: "Audit trail", backup: "Backup & export", directory: "Email directory", limits: "Meeting limits", admins: "Administrators" };
 const STATUS_TITLES = { "": "All reservations", pending: "Pending requests", approved: "Approved reservations", rejected: "Rejected requests", cancelled: "Cancelled reservations" };
 
 function setView(view, status) {
@@ -120,6 +125,7 @@ function setView(view, status) {
   renderRequests();
   if (view === "directory") loadDirectory();
   if (view === "limits") loadLimits();
+  if (view === "admins") loadAdmins();
   window.scrollTo(0, 0);
 }
 
@@ -183,7 +189,8 @@ const retryButton = (e) => e.delivery_status === "failed" || (e.delivery_status 
   ? `<button class="btn btn-sm" data-retry="${e.id}" data-res="${e.reservation_id}" data-busy="Sending…">Retry</button>` : "";
 
 function renderAudit() {
-  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup", cancel: "Cancelled", directory_import: "Imported email directory", set_limit: "Changed meeting limit", remove_limit: "Removed meeting limit" };
+  const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup", cancel: "Cancelled", directory_import: "Imported email directory", set_limit: "Changed meeting limit", remove_limit: "Removed meeting limit",
+    admin_create: "Added administrator", admin_remove: "Removed administrator", admin_reset_password: "Reset administrator password" };
   $("#auditRows").innerHTML = st.audit.map((a) => `
     <tr>
       <td class="nowrap" data-label="When">${fmtDateTime(a.created_at)}</td>
@@ -479,6 +486,80 @@ async function exportExcel() {
   XLSX.writeFile(wb, `conference-room-history-${from || "all"}${to ? `-to-${to}` : ""}-${stamp()}.xlsx`);
   toast(`Excel file downloaded: ${res.length} reservations.`, "success");
 }
+
+// ---------- Own password (forced after a temporary password) ----------
+function showPassword(forced) {
+  $("#pwIntro").textContent = forced ? "You signed in with a temporary password. Choose your own password to continue." : "Choose a new password.";
+  $("#pwCancel").hidden = forced;
+  $("#pwError").hidden = true; $("#pw1").value = ""; $("#pw2").value = "";
+  showOnly("#passwordView");
+  $("#pw1").focus();
+}
+$("#changePw").onclick = () => showPassword(false);
+$("#pwCancel").onclick = () => showOnly("#appView");
+$("#passwordForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const p1 = $("#pw1").value, err = (m) => { $("#pwError").textContent = m; $("#pwError").hidden = false; };
+  if (p1.length < 10) return err("Use at least 10 characters.");
+  if (p1 !== $("#pw2").value) return err("The two passwords don't match.");
+  const btn = e.submitter || $("#passwordForm button[type=submit]");
+  const { data, error } = await busy(btn, () => sb.auth.updateUser({ password: p1, data: { must_change_password: false } }));
+  if (error) return err(error.message);
+  toast("Password saved.", "success");
+  const { data: { session } } = await sb.auth.getSession();
+  enterApp(session || { user: data.user });
+};
+
+// ---------- Administrators (developer only; enforced by the manage-admins function) ----------
+const manageAdmins = async (body) => {
+  const { data: { session } } = await sb.auth.getSession();
+  return postJSON("/functions/v1/manage-admins", body, { Authorization: `Bearer ${session?.access_token}` });
+};
+const tempPassword = () => {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+  return [...crypto.getRandomValues(new Uint32Array(14))].map((n) => abc[n % abc.length]).join("");
+};
+async function loadAdmins() {
+  const { data, error } = await sb.from("admins").select("*").order("created_at");
+  if (error) return toast(error.message, "error");
+  const me = (await sb.auth.getSession()).data.session?.user.id;
+  $("#adminRows").innerHTML = data.map((a) => `<tr>
+    <td class="primary-cell" data-label="Email">${esc(a.email)}${a.user_id === me ? ' <span class="muted small">(you)</span>' : ""}</td>
+    <td data-label="Name">${esc(a.full_name || "—")}</td>
+    <td data-label="Role">${a.role === "developer" ? "Developer" : "Administrator"}</td>
+    <td data-label="Added" class="nowrap">${fmtDateTime(a.created_at)}</td>
+    <td>${a.role === "developer" ? "" : `<div style="display:flex;gap:.4rem;flex-wrap:wrap">
+      <button class="btn btn-sm" data-reset-admin="${a.user_id}" data-email="${esc(a.email)}">Reset password</button>
+      <button class="btn btn-sm btn-danger" data-remove-admin="${a.user_id}" data-email="${esc(a.email)}">Remove</button></div>`}</td></tr>`).join("");
+}
+$("#naGen").onclick = () => { $("#naPw").type = "text"; $("#naPw").value = tempPassword(); };
+$("#newAdminForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const email = $("#naEmail").value.trim(), password = $("#naPw").value;
+  if (!EMAIL_RE.test(email)) return toast("Enter a valid email address.", "error");
+  if (password.length < 10) return toast("The temporary password must be at least 10 characters.", "error");
+  try {
+    await busy(e.submitter || $("#newAdminForm button[type=submit]"), () => manageAdmins({ action: "create", email, full_name: $("#naName").value.trim(), password }));
+    toast(`${email} can now sign in with the temporary password.`, "success");
+    e.target.reset(); $("#naPw").type = "password";
+    loadAdmins();
+  } catch (err) { toast(err.message, "error"); }
+};
+$("#adminRows").onclick = async (e) => {
+  const reset = e.target.closest("[data-reset-admin]"), remove = e.target.closest("[data-remove-admin]");
+  try {
+    if (remove && confirm(`Remove ${remove.dataset.email} as administrator?\n\nThey will no longer be able to open the admin page.`)) {
+      await busy(remove, () => manageAdmins({ action: "remove", user_id: remove.dataset.removeAdmin }));
+      toast("Administrator removed.", "success");
+      loadAdmins();
+    } else if (reset) {
+      const password = tempPassword();
+      if (!confirm(`Give ${reset.dataset.email} this new temporary password?\n\n${password}\n\nWrite it down before pressing OK. They must change it at their next sign-in.`)) return;
+      await busy(reset, () => manageAdmins({ action: "reset_password", user_id: reset.dataset.resetAdmin, password }));
+      toast("Temporary password set.", "success");
+    }
+  } catch (err) { toast(err.message, "error"); }
+};
 
 // ---------- Weekly meeting limits ----------
 let limits = [];

@@ -31,13 +31,27 @@
     </form>
   </div>
 
+  <!-- Set / change password (forced after a temporary password) -->
+  <div id="passwordView" class="login-wrap" hidden>
+    <form class="panel login-card" id="passwordForm" novalidate>
+      <h1 style="font-size:1.3rem">Set a new password</h1>
+      <p class="muted small" style="margin:.25rem 0 1.25rem" id="pwIntro">Choose your own password to continue.</p>
+      <div class="alert alert-error" id="pwError" hidden></div>
+      <div class="field"><label for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password" minlength="10" required></div>
+      <div class="field"><label for="pw2">Repeat new password</label><input id="pw2" type="password" autocomplete="new-password" minlength="10" required></div>
+      <p class="hint" style="margin-bottom:1rem">At least 10 characters.</p>
+      <button class="btn btn-primary btn-block btn-lg" type="submit" data-busy="Saving…">Save password</button>
+      <p class="small" style="margin-top:1rem;display:flex;justify-content:space-between"><button type="button" class="btn btn-ghost btn-sm" id="pwCancel" hidden>Cancel</button><button type="button" class="btn btn-ghost btn-sm" data-signout>Sign out</button></p>
+    </form>
+  </div>
+
   <!-- App -->
   <div id="appView" class="admin-shell" hidden>
     <aside class="sidebar">
       <div class="brand" style="justify-content:space-between">
         <div class="brand" style="padding:0;border:0">
           <div class="brand-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></div>
-          <div style="min-width:0"><div class="brand-title" style="font-size:1rem" id="adminRoomName">Conference Room</div><div class="brand-sub">Administrator</div></div>
+          <div style="min-width:0"><div class="brand-title" style="font-size:1rem" id="adminRoomName">Conference Room</div><div class="brand-sub" id="adminRole">Administrator</div></div>
         </div>
         <button class="btn btn-sm admin-signout-mobile" style="display:none" data-signout>Sign out</button>
       </div>
@@ -52,11 +66,13 @@
         <button data-view="limits"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 21V14M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>Meeting limits</button>
         <button data-view="directory"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/></svg>Email directory</button>
         <button data-view="backup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg>Backup &amp; export</button>
+        <button data-view="admins" id="navAdmins" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="M12 8v8M8 12h8"/></svg>Administrators</button>
         <button data-view="audit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Audit trail</button>
       </nav>
       <div class="sidebar-foot">
         <div class="muted">Signed in as</div>
         <div id="adminEmail" style="overflow-wrap:anywhere"></div>
+        <button class="btn btn-sm btn-block" id="changePw" style="margin-bottom:.4rem">Change password</button>
         <button class="btn btn-sm btn-block" data-signout>Sign out</button>
         <a href="./" target="_blank" rel="noopener" class="small muted" style="display:block;margin-top:.6rem">Open public schedule ↗</a>
       </div>
@@ -133,6 +149,32 @@
               <thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Meeting</th><th>Remarks</th></tr></thead>
               <tbody id="auditRows"></tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Administrators (developer only) -->
+      <section id="view-admins" data-section hidden>
+        <div class="tools-grid">
+          <div class="panel">
+            <div class="panel-head"><h2>Add administrator</h2></div>
+            <form class="panel-body" id="newAdminForm" novalidate>
+              <p class="muted small" style="margin-bottom:1rem">Creates the sign-in account. Give the person the temporary password yourself (not by public chat); they must choose their own password at first sign-in.</p>
+              <div class="field"><label for="naEmail">Email</label><input id="naEmail" type="email" autocomplete="off" maxlength="254" required></div>
+              <div class="field"><label for="naName">Full name</label><input id="naName" autocomplete="off" maxlength="120"></div>
+              <div class="field"><label for="naPw">Temporary password</label>
+                <div class="chip-input"><input id="naPw" autocomplete="new-password" minlength="10" required><button type="button" class="btn" id="naGen">Generate</button></div></div>
+              <button class="btn btn-primary btn-block" type="submit" data-busy="Creating…">Create administrator</button>
+            </form>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Administrators</h2></div>
+            <div class="table-wrap">
+              <table class="data">
+                <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Added</th><th></th></tr></thead>
+                <tbody id="adminRows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>

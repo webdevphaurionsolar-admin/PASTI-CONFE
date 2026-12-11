@@ -23,6 +23,7 @@ await db.exec(readFileSync(new URL("../supabase/migrations/20261206040000_pendin
 await db.exec(readFileSync(new URL("../supabase/migrations/20261207000000_public_department.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261211000000_directory_limit_reminders.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261211010000_department_limits.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261211020000_admin_roles.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -197,6 +198,14 @@ assert.equal((await db.query(`select * from queue_due_reminders()`)).rows.length
 await db.exec(`set role anon`);
 await rejects(db.query(`select * from queue_due_reminders()`), "42501", "anon cannot queue reminders");
 assert.ok(Array.isArray((await db.query(`select * from get_public_month($1::date, $1::date + 30)`, [day])).rows), "month view for anon");
+await db.exec(`reset role`);
+
+// 15. Roles: admins default to 'admin'; only the service role can look up auth users
+assert.equal((await asUser(ADMIN, `select my_admin_role() r`)).rows[0].r, "admin");
+assert.equal((await asUser(USER, `select my_admin_role() r`)).rows[0].r, null);
+await rejects(asUser(ADMIN, `select auth_user_id_by_email('admin@example.com')`), "42501", "admin cannot look up users");
+await db.exec(`set role anon`);
+await rejects(db.query(`select my_admin_role()`), "42501", "anon role lookup");
 await db.exec(`reset role`);
 
 // 11. Backup -> wipe -> restore round trip (merge, never overwrite)

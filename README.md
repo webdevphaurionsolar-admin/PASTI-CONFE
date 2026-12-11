@@ -60,6 +60,7 @@ Supabase Dashboard → **SQL Editor** → paste all of `supabase/migrations/2026
    insert into public.admins (user_id, email, full_name)
    select id, email, 'Administrator' from auth.users where email = 'YOUR-ADMIN-EMAIL@gmail.com';
    ```
+   To make someone the **developer** (who can add, reset and remove administrators from the admin page → **Administrators**), run `update public.admins set role = 'developer' where email = '…';`. Later admins can be added from that screen instead of repeating steps 2 and 3.
    To add more admins later, repeat steps 2 and 3. To remove one, run `delete from public.admins where email = '…';`.
 4. **Authentication → URL Configuration**: set the **Site URL** to your hosted site (see step 5).
 
