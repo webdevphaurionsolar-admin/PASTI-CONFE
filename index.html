@@ -124,8 +124,8 @@
               <div class="field"><label class="req" for="f_desc">Meeting description</label><textarea id="f_desc" name="meeting_description" maxlength="2000" required></textarea><div class="hint">Visible only to the administrator and attendees.</div></div>
               <div class="field"><label class="req" for="f_date">Meeting date</label><input id="f_date" name="meeting_date" type="date" required></div>
               <div class="row-2">
-                <div class="field"><label class="req" for="f_start">Start time</label><select id="f_start" name="start_time" required></select></div>
-                <div class="field"><label class="req" for="f_end">End time</label><select id="f_end" name="end_time" required></select></div>
+                <div class="field"><label class="req" for="f_start">Start time</label><input id="f_start" name="start_time" type="time" min="07:00" max="19:00" step="60" required></div>
+                <div class="field"><label class="req" for="f_end">End time</label><input id="f_end" name="end_time" type="time" min="07:00" max="19:00" step="60" required></div>
               </div>
               <div class="hint" id="availabilityHint"></div>
             </fieldset>

@@ -150,14 +150,9 @@ function openSheet(prefill = {}) {
   $("#f_date").min = today;
   $("#f_date").max = addDays(today, 180);
   $("#f_date").value = prefill.date || (state.date >= today ? state.date : today);
-  fillTimes();
-  loadFormAvailability().then(() => {
-    if (prefill.start != null) {
-      $("#f_start").value = toHHMM(prefill.start);
-      fillEnd();
-      $("#f_end").value = toHHMM(prefill.end);
-    }
-  });
+  $("#f_start").value = prefill.start != null ? toHHMM(prefill.start) : "";
+  $("#f_end").value = prefill.end != null ? toHHMM(prefill.end) : "";
+  loadFormAvailability();
   showStep("form");
   $("#requestSheet").hidden = false;
   document.body.style.overflow = "hidden";
@@ -172,40 +167,20 @@ function closeSheet(fromPop = false) {
   if (!fromPop && location.hash === "#request") history.back();
 }
 
-/** Start/end <select> options, with past and booked times disabled. */
-function fillTimes() {
-  const now = manilaNow(), date = $("#f_date").value;
-  const busy = (t) => state.formItems.some((b) => b.s <= t && t < b.e);
-  const prev = $("#f_start").value;
-  let html = `<option value="">Select…</option>`;
-  for (let t = OPEN; t < CLOSE; t += SLOT) {
-    const past = date < now.date || (date === now.date && t < now.minutes);
-    const taken = busy(t);
-    html += `<option value="${toHHMM(t)}"${past || taken ? " disabled" : ""}>${fmtTime(t)}${taken ? " (booked)" : past ? " (past)" : ""}</option>`;
-  }
-  $("#f_start").innerHTML = html;
-  if (prev && !$(`#f_start option[value="${prev}"]`)?.disabled) $("#f_start").value = prev;
-  fillEnd();
-}
-
-function fillEnd() {
-  const start = $("#f_start").value ? toMin($("#f_start").value) : null;
-  const prev = $("#f_end").value;
-  let html = `<option value="">Select…</option>`;
-  if (start != null) {
-    // End can go up to the next booking (or closing time).
-    const limit = Math.min(CLOSE, ...state.formItems.filter((b) => b.s >= start + 1).map((b) => b.s));
-    for (let t = start + SLOT; t <= CLOSE; t += SLOT) {
-      const blocked = t > limit;
-      html += `<option value="${toHHMM(t)}"${blocked ? " disabled" : ""}>${fmtTime(t)}${blocked ? " (conflict)" : ""}</option>`;
-    }
-  }
-  $("#f_end").innerHTML = html;
-  if (prev && $(`#f_end option[value="${prev}"]`) && !$(`#f_end option[value="${prev}"]`).disabled) $("#f_end").value = prev;
-  else if (start != null && !$("#f_end").value) {
-    const first = $$("#f_end option").find((o) => o.value && !o.disabled);
-    if (first) $("#f_end").value = first.value;
-  }
+/** Any-minute start/end: fill a default end, then flag hours, past or overlap right away. */
+function checkTimes(fromStart = false) {
+  const st = $("#f_start"), en = $("#f_end");
+  const s = st.value ? toMin(st.value) : null;
+  if (fromStart && s != null && (!en.value || toMin(en.value) <= s)) en.value = toHHMM(Math.min(s + 30, CLOSE));
+  const e = en.value ? toMin(en.value) : null;
+  setFieldError(st, ""); setFieldError(en, "");
+  if (s == null) return;
+  const now = manilaNow(), clash = e != null && state.formItems.find((b) => b.s < e && s < b.e);
+  if (s < OPEN || s >= CLOSE) setFieldError(st, `Start between ${fmtTime(OPEN)} and ${fmtTime(CLOSE)}.`);
+  else if ($("#f_date").value === now.date && s < now.minutes) setFieldError(st, "This start time has already passed.");
+  else if (e != null && e <= s) setFieldError(en, "End must be later than the start.");
+  else if (e != null && e > CLOSE) setFieldError(en, `End by ${fmtTime(CLOSE)}.`);
+  else if (clash) setFieldError(st, `Overlaps a booking from ${fmtTime(clash.s)} to ${fmtTime(clash.e)}.`);
 }
 
 async function loadFormAvailability() {
@@ -221,7 +196,7 @@ async function loadFormAvailability() {
     state.formItems = [];
     $("#availabilityHint").textContent = "Could not check availability; it will be checked when you submit.";
   }
-  fillTimes();
+  checkTimes();
 }
 
 /** Re-check the chosen time against fresh data, so a slot taken meanwhile is reported at once. */
@@ -238,7 +213,6 @@ async function recheckForm() {
   if (!clash) return;
   const msg = `Sorry, ${fmtTime(s)} – ${fmtTime(e)} was just taken by another request. Please choose a different time.`;
   showStep("form");
-  fillTimes();
   setFieldError($("#f_start"), msg);
   $("#formError").textContent = msg;
   $("#formError").hidden = false;
@@ -295,7 +269,8 @@ function validate() {
   if (!v.end_time) err("#f_end", "Select an end time.");
   if (v.start_time && v.end_time) {
     const s = toMin(v.start_time), e = toMin(v.end_time);
-    if (e <= s) err("#f_end", "End time must be later than the start time.");
+    if (s < OPEN || e > CLOSE) err("#f_start", `Choose a time between ${fmtTime(OPEN)} and ${fmtTime(CLOSE)}.`);
+    else if (e <= s) err("#f_end", "End time must be later than the start time.");
     else if (v.meeting_date === now.date && s < now.minutes) err("#f_start", "This start time has already passed.");
     else if (state.formItems.some((b) => b.s < e && s < b.e)) err("#f_start", "This time overlaps an existing reservation.");
   }
@@ -356,7 +331,8 @@ window.addEventListener("popstate", () => { if (location.hash !== "#request" && 
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#requestSheet").hidden) closeSheet(); });
 
 $("#f_date").onchange = loadFormAvailability;
-$("#f_start").onchange = fillEnd;
+$("#f_start").onchange = () => checkTimes(true);
+$("#f_end").onchange = () => checkTimes();
 $("#addAttendee").onclick = () => { addAttendees($("#f_attendee").value); $("#f_attendee").focus(); };
 $("#f_attendee").addEventListener("keydown", (e) => {
   if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addAttendees($("#f_attendee").value); }

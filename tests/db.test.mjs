@@ -55,6 +55,7 @@ assert.ok(!att.rows.some(a => subLogs.some(l => l.recipient_email === a.attendee
 
 // 2. Overlap with a PENDING reservation is refused; adjacent slot is fine
 await rejects(submit("09:30", "10:30"), "P0409", "overlap pending");
+await rejects(submit("09:59", "10:07"), "P0409", "odd-minute overlap");
 await rejects(submit("08:00", "12:00"), "P0409", "enclosing overlap");
 const id2 = await submit("10:00", "11:00");
 
