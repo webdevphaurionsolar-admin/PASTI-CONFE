@@ -104,6 +104,7 @@ function renderAll() {
   const pending = st.reservations.filter((r) => r.status === "pending").length;
   const failed = st.emails.filter((e) => e.delivery_status === "failed").length;
   $("#pendingBadge").textContent = pending; $("#pendingBadge").hidden = !pending;
+  $("#menuBadge").textContent = pending; $("#menuBadge").hidden = !pending; $("#menuBadge").title = `${pending} pending`;
   $("#failedBadge").textContent = failed; $("#failedBadge").hidden = !failed;
   renderDashboard();
   renderRequests();
@@ -707,7 +708,15 @@ $("#restoreFile").onchange = (e) => previewRestore(e.target.files[0]);
 $("#restoreBtn").onclick = (e) => restoreBackup(e.currentTarget);
 
 // ---------- Events ----------
-$("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) setView(b.dataset.view, b.dataset.status); };
+$("#nav").onclick = (e) => { const b = e.target.closest("button"); if (b) { setView(b.dataset.view, b.dataset.status); toggleMenu(false); } };
+// Phones/tablets: the sidebar collapses into a Menu button (sections, change password, sign out).
+function toggleMenu(open = !$(".sidebar").classList.contains("menu-open")) {
+  $(".sidebar").classList.toggle("menu-open", open);
+  $("#menuBtn").setAttribute("aria-expanded", open);
+}
+$("#menuBtn").onclick = () => toggleMenu();
+$("#changePw").addEventListener("click", () => toggleMenu(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $(".sidebar").classList.contains("menu-open")) { toggleMenu(false); $("#menuBtn").focus(); } });
 $("#refreshBtn").onclick = (e) => busy(e.currentTarget, loadAll);
 ["#fStatus", "#fDate", "#fSearch"].forEach((s) => ($(s).oninput = () => { if (s === "#fStatus") setView("requests"); else renderRequests(); }));
 $("#clearFilters").onclick = () => { $("#fDate").value = ""; $("#fSearch").value = ""; setView("requests", ""); };
