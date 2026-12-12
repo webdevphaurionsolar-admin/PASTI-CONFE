@@ -190,7 +190,7 @@ const retryButton = (e) => e.delivery_status === "failed" || (e.delivery_status 
 
 function renderAudit() {
   const label = { approve: "Approved", reject: "Rejected", retry_email: "Retried email", restore: "Restored backup", cancel: "Cancelled", directory_import: "Imported email directory", set_limit: "Changed meeting limit", remove_limit: "Removed meeting limit",
-    admin_create: "Added administrator", admin_remove: "Removed administrator", admin_reset_password: "Reset administrator password" };
+    directory_edit: "Changed directory departments", directory_delete: "Removed directory emails", admin_create: "Added administrator", admin_remove: "Removed administrator", admin_reset_password: "Reset administrator password" };
   $("#auditRows").innerHTML = st.audit.map((a) => `
     <tr>
       <td class="nowrap" data-label="When">${fmtDateTime(a.created_at)}</td>
@@ -615,14 +615,50 @@ async function loadDirectory() {
   try { directory = await fetchAll("directory", "*", "email"); } catch (e) { return toast(e.message, "error"); }
   renderDirectory();
 }
+const dirTicked = new Set();
 function renderDirectory() {
-  const q = $("#dirSearch").value.trim().toLowerCase();
-  const rows = directory.filter((d) => !q || `${d.email} ${d.full_name ?? ""} ${d.department ?? ""}`.toLowerCase().includes(q));
+  const q = $("#dirSearch").value.trim().toLowerCase(), f = $("#dirFilter").value;
+  const depts = [...new Set(directory.map((d) => d.department).filter(Boolean))].sort();
+  const keep = f; // keep the chosen filter while rebuilding the options
+  $("#dirFilter").innerHTML = `<option value="">Everyone</option><option value="-">No department yet</option>` + depts.map((d) => `<option>${esc(d)}</option>`).join("");
+  $("#dirFilter").value = depts.includes(keep) || keep === "-" ? keep : "";
+  $("#dirDeptList").innerHTML = depts.map((d) => `<option value="${esc(d)}"></option>`).join("");
+  const rows = directory.filter((d) => (!q || `${d.email} ${d.full_name ?? ""} ${d.department ?? ""}`.toLowerCase().includes(q))
+    && (!f || (f === "-" ? !d.department : d.department === f)));
   $("#dirCount").textContent = `(${directory.length})`;
-  $("#dirRows").innerHTML = rows.slice(0, 500).map((d) => `<tr><td class="primary-cell" data-label="Email">${esc(d.email)}</td>
+  $("#dirSel").textContent = dirTicked.size;
+  $("#dirAll").checked = rows.length > 0 && rows.every((d) => dirTicked.has(d.email));
+  $("#dirRows").innerHTML = rows.slice(0, 500).map((d) => `<tr><td><input type="checkbox" data-tick="${esc(d.email)}" aria-label="Tick ${esc(d.email)}" style="width:auto"${dirTicked.has(d.email) ? " checked" : ""}></td>
+    <td class="primary-cell" data-label="Email">${esc(d.email)}</td>
     <td data-label="Name">${esc(d.full_name || "—")}</td><td data-label="Department">${esc(d.department || "—")}</td></tr>`).join("")
-    || `<tr><td colspan="3" class="empty">${directory.length ? "No matches." : "No emails yet. Import your GBF list on the left."}</td></tr>`;
+    || `<tr><td colspan="4" class="empty">${directory.length ? "No matches." : "No emails yet. Import your GBF list on the left."}</td></tr>`;
+  renderDirectory.shown = rows;
 }
+$("#dirFilter").onchange = renderDirectory;
+$("#dirRows").onchange = (e) => {
+  const t = e.target.dataset.tick;
+  if (t) { e.target.checked ? dirTicked.add(t) : dirTicked.delete(t); $("#dirSel").textContent = dirTicked.size; }
+};
+$("#dirAll").onchange = (e) => { (renderDirectory.shown || []).forEach((d) => (e.target.checked ? dirTicked.add(d.email) : dirTicked.delete(d.email))); renderDirectory(); };
+$("#dirApplyDept").onclick = async (e) => {
+  if (!dirTicked.size) return toast("Tick the emails first.", "error");
+  const dept = $("#dirSetDept").value.trim();
+  if (!dept && !confirm(`Clear the department of ${dirTicked.size} email(s)?`)) return;
+  const { data, error } = await busy(e.currentTarget, () => sb.rpc("set_directory_department", { p_emails: [...dirTicked], p_department: dept }));
+  if (error) return toast(error.message, "error");
+  toast(`${data} email(s) set to ${dept || "no department"}.`, "success");
+  dirTicked.clear(); $("#dirSetDept").value = "";
+  await loadDirectory();
+};
+$("#dirDelete").onclick = async (e) => {
+  if (!dirTicked.size) return toast("Tick the emails first.", "error");
+  if (!confirm(`Remove ${dirTicked.size} email(s) from the directory?`)) return;
+  const { data, error } = await busy(e.currentTarget, () => sb.rpc("delete_directory_entries", { p_emails: [...dirTicked] }));
+  if (error) return toast(error.message, "error");
+  toast(`${data} email(s) removed.`, "success");
+  dirTicked.clear();
+  await loadDirectory();
+};
 /** Lines of "email[, name[, department]]", separated by commas, semicolons or tabs (Excel paste). */
 function parseDirectory(text) {
   return text.split(/\r?\n/).map((line) => {

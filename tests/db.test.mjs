@@ -24,6 +24,7 @@ await db.exec(readFileSync(new URL("../supabase/migrations/20261207000000_public
 await db.exec(readFileSync(new URL("../supabase/migrations/20261211000000_directory_limit_reminders.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261211010000_department_limits.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261211020000_admin_roles.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261212000000_directory_picker.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -149,6 +150,15 @@ await db.exec(`reset role`);
 const rep2 = (await asUser(ADMIN, `select import_directory($1, true) o`, [JSON.stringify([{ email: "maria.cruz@gbf.com" }])])).rows[0].o;
 assert.equal(rep2.removed, 13); assert.equal(rep2.total, 1);
 assert.equal((await db.query(`select department from directory`)).rows[0].department, "HR", "merge keeps department");
+await asUser(ADMIN, `select import_directory($1)`, [JSON.stringify([{ email: "x1@gbf.com" }, { email: "x2@gbf.com" }])]);
+await rejects(asUser(USER, `select set_directory_department(array['x1@gbf.com'], 'IT')`), "42501", "non-admin dept edit");
+assert.equal((await asUser(ADMIN, `select set_directory_department(array['X1@gbf.com ','x2@gbf.com'], ' IT ') n`)).rows[0].n, 2);
+await db.exec(`set role anon`);
+const pubDir = (await db.query(`select * from list_directory()`)).rows;
+await db.exec(`reset role`);
+assert.deepEqual(pubDir.map(r => [r.email, r.department]), [["maria.cruz@gbf.com", "HR"], ["x1@gbf.com", "IT"], ["x2@gbf.com", "IT"]]);
+await rejects(asUser(USER, `select delete_directory_entries(array['x1@gbf.com'])`), "42501", "non-admin delete");
+assert.equal((await asUser(ADMIN, `select delete_directory_entries(array['x1@gbf.com','x2@gbf.com']) n`)).rows[0].n, 2);
 
 // 13. Max 5 active meetings per department per week
 const wk = (await db.query(`select ($1::date + 14)::text d`, [day])).rows[0].d;

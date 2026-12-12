@@ -230,10 +230,19 @@
           </div>
           <div class="panel">
             <div class="panel-head"><h2>Directory <span class="muted small" id="dirCount"></span></h2></div>
-            <div class="panel-body" style="padding-bottom:0"><div class="field"><label for="dirSearch">Search</label><input type="search" id="dirSearch" placeholder="Name, email or department"></div></div>
+            <div class="panel-body" style="padding-bottom:0">
+              <div class="row-2">
+                <div class="field"><label for="dirSearch">Search</label><input type="search" id="dirSearch" placeholder="Name, email or department"></div>
+                <div class="field"><label for="dirFilter">Show</label><select id="dirFilter"><option value="">Everyone</option><option value="-">No department yet</option></select></div>
+              </div>
+              <div class="field"><label for="dirSetDept">Set department for the ticked emails (<span id="dirSel">0</span> ticked)</label>
+                <div class="chip-input"><input id="dirSetDept" list="dirDeptList" autocomplete="off" maxlength="120" placeholder="e.g. Finance"><datalist id="dirDeptList"></datalist>
+                  <button type="button" class="btn btn-primary" id="dirApplyDept" data-busy="Saving…">Apply</button>
+                  <button type="button" class="btn btn-danger" id="dirDelete" data-busy="Removing…">Remove</button></div></div>
+            </div>
             <div class="table-wrap" style="max-height:420px;overflow:auto">
               <table class="data">
-                <thead><tr><th>Email</th><th>Name</th><th>Department</th></tr></thead>
+                <thead><tr><th style="width:1%"><input type="checkbox" id="dirAll" aria-label="Tick all shown" style="width:auto"></th><th>Email</th><th>Name</th><th>Department</th></tr></thead>
                 <tbody id="dirRows"></tbody>
               </table>
             </div>

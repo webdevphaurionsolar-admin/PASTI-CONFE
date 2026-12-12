@@ -190,6 +190,17 @@ body.public { background: var(--bg) radial-gradient(var(--dots) 1px, transparent
 .cal-day.selected .d-ok, .cal-day.selected .d-pend { background: var(--bg); }
 .cal-key { display: flex; gap: .4rem; align-items: center; justify-content: center; margin-top: .6rem; }
 
+/* Attendee picker by department */
+.picker { margin-bottom: .5rem; }
+.picker-list { margin-top: .4rem; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-input, 10px); padding: .25rem; background: var(--surface); }
+.picker-list label { display: flex; gap: .6rem; align-items: center; padding: .45rem .55rem; border-radius: 8px; cursor: pointer; font-weight: 400; margin: 0; }
+.picker-list label:hover { background: var(--surface-2); }
+.picker-list input { width: auto; flex: none; }
+.picker-list span { display: flex; flex-direction: column; min-width: 0; }
+.picker-list b { font-weight: 500; font-size: .9rem; overflow-wrap: anywhere; }
+.picker-list small { color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
+.picker-list .pick-all { border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0; font-weight: 600; }
+
 /* GBF email search dropdown */
 .suggest { position: relative; flex: 1; min-width: 0; }
 .suggest-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none;

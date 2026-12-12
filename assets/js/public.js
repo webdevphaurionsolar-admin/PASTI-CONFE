@@ -252,59 +252,94 @@ async function recheckForm() {
   $("#f_start").focus();
 }
 
-// ---------- GBF email search (directory) ----------
-/** Dropdown of directory matches under an input; needs 3+ characters, shows at most 8 (server-limited). */
-function attachSuggest(input, onPick) {
+// ---------- GBF email directory: pick by department, or type to filter ----------
+let directory = []; // [{ email, full_name, department }]
+const deptOf = (d) => d.department || "Other";
+const matches = (q, pool = directory) => {
+  q = q.toLowerCase();
+  return pool.filter((d) => !q || d.email.includes(q) || (d.full_name || "").toLowerCase().includes(q)).slice(0, 50);
+};
+
+/** Dropdown under an input, filled by source(text). Opens on focus, so people can just choose. */
+function attachSuggest(input, source, onPick) {
   const wrap = document.createElement("div"), list = document.createElement("ul");
   wrap.className = "suggest"; list.className = "suggest-list"; list.hidden = true; list.setAttribute("role", "listbox");
   input.replaceWith(wrap); wrap.append(input, list);
   input.setAttribute("autocomplete", "off"); input.setAttribute("aria-autocomplete", "list");
-  let items = [], active = -1, timer, seq = 0;
+  let items = [], active = -1;
   const close = () => { list.hidden = true; active = -1; };
   const draw = () => {
     list.innerHTML = items.map((d, i) => `<li role="option" data-i="${i}"${i === active ? ' class="active" aria-selected="true"' : ""}>
       <b>${esc(d.email)}</b>${d.full_name || d.department ? `<span>${esc([d.full_name, d.department].filter(Boolean).join(" · "))}</span>` : ""}</li>`).join("");
     list.hidden = !items.length;
   };
-  const pick = (d) => { close(); items = []; onPick(d); };
-  input.addEventListener("input", () => {
-    clearTimeout(timer);
-    const q = input.value.trim().split(/[,;\s]+/).pop() || "";
-    if (q.length < 3) { items = []; seq++; return close(); }
-    timer = setTimeout(async () => {
-      const my = ++seq;
-      let rows = [];
-      try { rows = await postJSON("/rest/v1/rpc/search_directory", { q }); } catch { /* typing still works */ }
-      if (my === seq) { items = rows; active = -1; draw(); }
-    }, 200);
-  });
+  const open = () => { items = directory.length ? source(input.value.trim().split(/[,;\s]+/).pop() || "") : []; active = -1; draw(); };
+  const pick = (d) => { close(); onPick(d); };
+  input.addEventListener("input", open);
+  input.addEventListener("focus", open);
   input.addEventListener("keydown", (e) => {
     if (list.hidden) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       active = (active + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
       draw();
+      list.children[active]?.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter" && active >= 0) { e.preventDefault(); e.stopImmediatePropagation(); pick(items[active]); }
     else if (e.key === "Escape") { e.stopPropagation(); close(); }
   });
   list.addEventListener("pointerdown", (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); pick(items[+li.dataset.i]); } });
   input.addEventListener("blur", () => setTimeout(close, 150));
 }
-attachSuggest($("#f_email"), (d) => {
+// Requestor: their department's people first (if chosen), else everyone.
+attachSuggest($("#f_email"), (q) => {
+  const dept = $("#f_department").value.trim().toLowerCase();
+  const own = directory.filter((d) => (d.department || "").toLowerCase() === dept);
+  return matches(q, own.length ? own : directory);
+}, (d) => {
   $("#f_email").value = d.email;
   if (!$("#f_name").value.trim() && d.full_name) $("#f_name").value = d.full_name;
   if (d.department) $("#f_department").value = d.department;
   setFieldError($("#f_email"), "");
 });
-attachSuggest($("#f_attendee"), (d) => {
+attachSuggest($("#f_attendee"), (q) => matches(q).filter((d) => !state.attendees.includes(d.email)), (d) => {
   const input = $("#f_attendee");
   input.value = input.value.replace(/[^,;\s]*$/, d.email);
   addAttendees(input.value);
   input.focus();
 });
-postJSON("/rest/v1/rpc/list_departments", {})
-  .then((rows) => { $("#deptList").innerHTML = rows.map((d) => `<option value="${esc(d)}"></option>`).join(""); })
-  .catch(() => {});
+
+// Department picker: choose a department, tick people.
+function renderPicker() {
+  const dept = $("#f_pickDept").value, people = directory.filter((d) => dept === "*" || deptOf(d) === dept);
+  $("#pickList").hidden = !dept;
+  if (!dept) return;
+  const all = people.length && people.every((d) => state.attendees.includes(d.email));
+  $("#pickList").innerHTML = `<label class="pick-all"><input type="checkbox" data-pick-all${all ? " checked" : ""}> Select all (${people.length})</label>` +
+    people.map((d) => `<label><input type="checkbox" data-pick="${esc(d.email)}"${state.attendees.includes(d.email) ? " checked" : ""}>
+      <span><b>${esc(d.full_name || d.email)}</b>${d.full_name ? `<small>${esc(d.email)}</small>` : ""}</span></label>`).join("");
+}
+$("#f_pickDept").onchange = renderPicker;
+$("#pickList").onchange = (e) => {
+  const dept = $("#f_pickDept").value;
+  const emails = e.target.matches("[data-pick-all]")
+    ? directory.filter((d) => dept === "*" || deptOf(d) === dept).map((d) => d.email)
+    : [e.target.dataset.pick];
+  for (const em of emails) {
+    const i = state.attendees.indexOf(em);
+    if (e.target.checked && i < 0 && state.attendees.length < 50) state.attendees.push(em);
+    if (!e.target.checked && i >= 0) state.attendees.splice(i, 1);
+  }
+  renderChips();
+  if (state.attendees.length) setFieldError($("#f_attendee"), "");
+};
+postJSON("/rest/v1/rpc/list_directory", {}).then((rows) => {
+  directory = rows;
+  const depts = [...new Set(rows.map(deptOf))].sort((a, b) => (a === "Other") - (b === "Other") || a.localeCompare(b));
+  $("#deptList").innerHTML = depts.filter((d) => d !== "Other").map((d) => `<option value="${esc(d)}"></option>`).join("");
+  $("#f_pickDept").innerHTML = `<option value="">Pick attendees from a department…</option><option value="*">Everyone (${rows.length})</option>` +
+    depts.map((d) => `<option value="${esc(d)}">${esc(d)} (${rows.filter((r) => deptOf(r) === d).length})</option>`).join("");
+  $("#picker").hidden = !rows.length;
+}).catch(() => { /* typing addresses still works */ });
 
 // Attendee chips
 function addAttendees(raw) {
@@ -320,6 +355,7 @@ function addAttendees(raw) {
 function renderChips() {
   $("#attendeeChips").innerHTML = state.attendees.map((a, i) =>
     `<span class="chip"><span>${esc(a)}</span><button type="button" data-remove="${i}" aria-label="Remove ${esc(a)}">×</button></span>`).join("");
+  renderPicker();
 }
 
 // Validation
