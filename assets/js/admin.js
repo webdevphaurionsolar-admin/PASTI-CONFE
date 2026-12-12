@@ -166,7 +166,8 @@ function renderRequests() {
       <td data-label="Attendees">${r.attendee_count}</td>
       <td class="nowrap" data-label="Submitted">${fmtDateTime(r.created_at)}</td>
       <td data-label="Status">${statusPill(r.status)}</td>
-    </tr>`).join("") || `<tr><td colspan="10" class="empty">No reservations match these filters.</td></tr>`;
+      <td data-label="Processed by" class="small">${r.status === "pending" ? '<span class="muted">—</span>' : `${esc(r.admin_email || "—")}<div class="muted">${esc(fmtDateTime(r.cancelled_at || r.approved_at || r.rejected_at))}</div>`}</td>
+    </tr>`).join("") || `<tr><td colspan="11" class="empty">No reservations match these filters.</td></tr>`;
 }
 
 function renderEmails() {
@@ -253,7 +254,7 @@ async function openDetail(id) {
     ])}</section>
     ${res.status !== "pending" ? `<section><h3>Decision</h3>${dl([
       ["Status", statusPill(res.status)],
-      ["By", esc(res.admin_email || "—")],
+      [{ approved: "Approved by", rejected: "Rejected by", cancelled: "Cancelled by" }[res.status] || "Processed by", esc(res.admin_email || "—")],
       ["On", esc(fmtDateTime(res.cancelled_at || res.approved_at || res.rejected_at))],
       ["Remarks", esc(res.admin_remarks || "—")],
     ])}</section>` : ""}
@@ -438,7 +439,7 @@ async function exportExcel() {
     "No. of Attendees": emailsOf(r.id).length,
     "Attendees": emailsOf(r.id).join(", "),
     "Submitted": fmtDateTime(r.created_at),
-    "Decided By": r.admin_email || "",
+    "Processed By": r.admin_email || "",
     "Decided On": r.cancelled_at || r.approved_at || r.rejected_at ? fmtDateTime(r.cancelled_at || r.approved_at || r.rejected_at) : "",
     "Admin Remarks": r.admin_remarks || "",
     "Reservation ID": r.id,
