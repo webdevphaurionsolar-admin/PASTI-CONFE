@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cal+Sans&family=Inter:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261212b">
 </head>
 <body class="public">
   <header class="topbar">
@@ -123,15 +123,24 @@
               <div class="field">
                 <label class="req" for="f_attendee">Attendees' email addresses</label>
                 <div class="picker" id="picker" hidden>
-                  <label class="visually-hidden" for="f_pickDept">Pick attendees by department</label>
-                  <select id="f_pickDept"><option value="">Pick attendees from a department…</option></select>
-                  <div class="picker-list" id="pickList" hidden></div>
+                  <button type="button" class="picker-toggle" id="pickToggle" aria-expanded="false" aria-controls="pickPanel">
+                    <span id="pickLabel">Select attendees from the GBF list</span><span aria-hidden="true">▾</span></button>
+                  <div class="picker-panel" id="pickPanel" hidden>
+                    <div class="picker-tools">
+                      <label class="visually-hidden" for="pickSearch">Search attendees</label>
+                      <input type="search" id="pickSearch" placeholder="Search name or email" autocomplete="off">
+                      <label class="visually-hidden" for="pickDept">Department</label>
+                      <select id="pickDept"><option value="">All departments</option></select>
+                    </div>
+                    <div class="picker-list" id="pickList"></div>
+                    <div class="picker-foot"><button type="button" class="btn btn-sm btn-primary" id="pickDone">Done</button></div>
+                  </div>
                 </div>
                 <div class="chip-input">
                   <input id="f_attendee" type="email" inputmode="email" placeholder="name@example.com" autocomplete="off">
                   <button type="button" class="btn" id="addAttendee">Add</button>
                 </div>
-                <div class="hint">Choose a department above and tick people, or type a name / email (press Enter or Add for any other address).</div>
+                <div class="hint">Open the list above and tick people, or pick a department and tick it to add everyone in it. For other addresses, type and press Enter / Add.</div>
                 <div class="chips" id="attendeeChips"></div>
               </div>
             </fieldset>
@@ -185,8 +194,8 @@
     </div>
   </div>
 
-  <script src="assets/js/config.js"></script>
-  <script src="assets/js/common.js"></script>
-  <script src="assets/js/public.js"></script>
+  <script src="assets/js/config.js?v=20261212b"></script>
+  <script src="assets/js/common.js?v=20261212b"></script>
+  <script src="assets/js/public.js?v=20261212b"></script>
 </body>
 </html>

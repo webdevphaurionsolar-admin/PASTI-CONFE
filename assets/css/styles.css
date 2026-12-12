@@ -190,16 +190,24 @@ body.public { background: var(--bg) radial-gradient(var(--dots) 1px, transparent
 .cal-day.selected .d-ok, .cal-day.selected .d-pend { background: var(--bg); }
 .cal-key { display: flex; gap: .4rem; align-items: center; justify-content: center; margin-top: .6rem; }
 
-/* Attendee picker by department */
-.picker { margin-bottom: .5rem; }
-.picker-list { margin-top: .4rem; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-input, 10px); padding: .25rem; background: var(--surface); }
-.picker-list label { display: flex; gap: .6rem; align-items: center; padding: .45rem .55rem; border-radius: 8px; cursor: pointer; font-weight: 400; margin: 0; }
+/* Attendee picker: one dropdown with every directory email, grouped by department */
+.picker { position: relative; margin-bottom: .5rem; }
+.picker-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: .5rem; font: inherit; color: inherit; text-align: left;
+  padding: .7rem .85rem; border: 1px solid var(--border-strong); border-radius: var(--r-input, 10px); background: var(--surface); cursor: pointer; }
+.picker-toggle:hover { background: var(--surface-2); }
+.picker-panel { margin-top: 4px; background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: 12px; box-shadow: var(--shadow-pop); overflow: hidden; }
+.picker-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 11rem); gap: .4rem; padding: .5rem; border-bottom: 1px solid var(--border); }
+.picker-list { max-height: 300px; overflow: auto; padding: .25rem; }
+.picker-list label { display: flex; gap: .6rem; align-items: center; padding: .45rem .55rem .45rem 1.6rem; border-radius: 8px; cursor: pointer; font-weight: 400; margin: 0; }
 .picker-list label:hover { background: var(--surface-2); }
 .picker-list input { width: auto; flex: none; }
 .picker-list span { display: flex; flex-direction: column; min-width: 0; }
 .picker-list b { font-weight: 500; font-size: .9rem; overflow-wrap: anywhere; }
 .picker-list small { color: var(--muted); font-size: .76rem; overflow-wrap: anywhere; }
-.picker-list .pick-all { border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0; font-weight: 600; }
+.picker-list .pick-dept { padding-left: .55rem; background: var(--surface-2); margin-top: .25rem; position: sticky; top: 0; z-index: 1; }
+.picker-list .pick-dept b { font-weight: 600; }
+.picker-foot { display: flex; justify-content: flex-end; padding: .5rem; border-top: 1px solid var(--border); }
 
 /* GBF email search dropdown */
 .suggest { position: relative; flex: 1; min-width: 0; }

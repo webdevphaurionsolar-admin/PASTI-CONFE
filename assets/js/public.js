@@ -308,26 +308,50 @@ attachSuggest($("#f_attendee"), (q) => matches(q).filter((d) => !state.attendees
   input.focus();
 });
 
-// Department picker: choose a department, tick people.
+// Attendee picker: one dropdown with every directory email; a department filter
+// whose header checkbox adds or removes that whole department.
 function renderPicker() {
-  const dept = $("#f_pickDept").value, people = directory.filter((d) => dept === "*" || deptOf(d) === dept);
-  $("#pickList").hidden = !dept;
-  if (!dept) return;
-  const all = people.length && people.every((d) => state.attendees.includes(d.email));
-  $("#pickList").innerHTML = `<label class="pick-all"><input type="checkbox" data-pick-all${all ? " checked" : ""}> Select all (${people.length})</label>` +
-    people.map((d) => `<label><input type="checkbox" data-pick="${esc(d.email)}"${state.attendees.includes(d.email) ? " checked" : ""}>
-      <span><b>${esc(d.full_name || d.email)}</b>${d.full_name ? `<small>${esc(d.email)}</small>` : ""}</span></label>`).join("");
+  const sel = new Set(state.attendees), q = $("#pickSearch").value.trim().toLowerCase(), only = $("#pickDept").value;
+  const n = directory.filter((d) => sel.has(d.email)).length;
+  $("#pickLabel").textContent = n ? `${n} selected from the GBF list` : "Select attendees from the GBF list";
+  if ($("#pickPanel").hidden) return;
+  const groups = {};
+  for (const d of directory) {
+    if (only && deptOf(d) !== only) continue;
+    if (q && !d.email.includes(q) && !(d.full_name || "").toLowerCase().includes(q)) continue;
+    (groups[deptOf(d)] ??= []).push(d);
+  }
+  const names = Object.keys(groups).sort((a, z) => (a === "Other") - (z === "Other") || a.localeCompare(z));
+  $("#pickList").innerHTML = names.map((g) => {
+    const people = groups[g], all = people.every((d) => sel.has(d.email)), some = people.some((d) => sel.has(d.email));
+    return `<label class="pick-dept"><input type="checkbox" data-pick-dept="${esc(g)}"${all ? " checked" : ""}${!all && some ? ' data-mixed="1"' : ""}>
+        <span><b>${esc(g)}</b><small>${people.length} ${people.length === 1 ? "person" : "people"} · tick to select all</small></span></label>` +
+      people.map((d) => `<label><input type="checkbox" data-pick="${esc(d.email)}"${sel.has(d.email) ? " checked" : ""}>
+        <span><b>${esc(d.full_name || d.email)}</b>${d.full_name ? `<small>${esc(d.email)}</small>` : ""}</span></label>`).join("");
+  }).join("") || `<div class="muted small" style="padding:.75rem">No matches.</div>`;
+  $$("#pickList [data-mixed]").forEach((c) => (c.indeterminate = true));
 }
-$("#f_pickDept").onchange = renderPicker;
+function togglePicker(open = $("#pickPanel").hidden) {
+  $("#pickPanel").hidden = !open;
+  $("#pickToggle").setAttribute("aria-expanded", open);
+  if (open) { renderPicker(); $("#pickSearch").focus(); }
+}
+$("#pickToggle").onclick = () => togglePicker();
+$("#pickDone").onclick = () => togglePicker(false);
+$("#pickSearch").oninput = renderPicker;
+$("#pickDept").onchange = renderPicker;
+$("#pickPanel").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); togglePicker(false); $("#pickToggle").focus(); } });
+document.addEventListener("pointerdown", (e) => { if (!$("#pickPanel").hidden && !e.target.closest("#picker")) togglePicker(false); });
 $("#pickList").onchange = (e) => {
-  const dept = $("#f_pickDept").value;
-  const emails = e.target.matches("[data-pick-all]")
-    ? directory.filter((d) => dept === "*" || deptOf(d) === dept).map((d) => d.email)
-    : [e.target.dataset.pick];
+  const t = e.target, g = t.dataset.pickDept;
+  const q = $("#pickSearch").value.trim().toLowerCase();
+  const emails = g != null
+    ? directory.filter((d) => deptOf(d) === g && (!q || d.email.includes(q) || (d.full_name || "").toLowerCase().includes(q))).map((d) => d.email)
+    : [t.dataset.pick];
   for (const em of emails) {
     const i = state.attendees.indexOf(em);
-    if (e.target.checked && i < 0 && state.attendees.length < 50) state.attendees.push(em);
-    if (!e.target.checked && i >= 0) state.attendees.splice(i, 1);
+    if (t.checked && i < 0 && state.attendees.length < 50) state.attendees.push(em);
+    if (!t.checked && i >= 0) state.attendees.splice(i, 1);
   }
   renderChips();
   if (state.attendees.length) setFieldError($("#f_attendee"), "");
@@ -336,9 +360,10 @@ postJSON("/rest/v1/rpc/list_directory", {}).then((rows) => {
   directory = rows;
   const depts = [...new Set(rows.map(deptOf))].sort((a, b) => (a === "Other") - (b === "Other") || a.localeCompare(b));
   $("#deptList").innerHTML = depts.filter((d) => d !== "Other").map((d) => `<option value="${esc(d)}"></option>`).join("");
-  $("#f_pickDept").innerHTML = `<option value="">Pick attendees from a department…</option><option value="*">Everyone (${rows.length})</option>` +
+  $("#pickDept").innerHTML = `<option value="">All departments</option>` +
     depts.map((d) => `<option value="${esc(d)}">${esc(d)} (${rows.filter((r) => deptOf(r) === d).length})</option>`).join("");
   $("#picker").hidden = !rows.length;
+  renderPicker();
 }).catch(() => { /* typing addresses still works */ });
 
 // Attendee chips
