@@ -722,3 +722,9 @@ setInterval(autoRefresh, (CFG.REFRESH_SECONDS || 30) * 1000);
 document.addEventListener("visibilitychange", autoRefresh);
 
 start();
+
+// "Show password" checkboxes
+document.addEventListener("change", (e) => {
+  const ids = e.target.dataset?.showPw;
+  if (ids) $$(ids).forEach((i) => (i.type = e.target.checked ? "text" : "password"));
+});

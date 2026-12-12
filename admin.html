@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cal+Sans&family=Inter:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261212c">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261212d">
 </head>
 <body>
   <!-- Boot / loading -->
@@ -25,7 +25,7 @@
       <p class="muted small" style="margin:.25rem 0 1.25rem">Conference Room Reservation System</p>
       <div class="alert alert-error" id="loginError" hidden></div>
       <div class="field"><label for="l_email">Email</label><input id="l_email" type="email" autocomplete="username" required></div>
-      <div class="field"><label for="l_password">Password</label><input id="l_password" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label for="l_password">Password</label><input id="l_password" type="password" autocomplete="current-password" required><label class="show-pw"><input type="checkbox" data-show-pw="#l_password"> Show password</label></div>
       <button class="btn btn-primary btn-block btn-lg" type="submit" data-busy="Signing in…">Sign in</button>
       <p class="small" style="margin-top:1rem;display:flex;justify-content:space-between;align-items:center"><a href="./">← Back to room schedule</a><button type="button" class="btn btn-ghost icon-btn btn-sm theme-toggle" data-theme-toggle aria-label="Toggle dark mode"></button></p>
     </form>
@@ -38,7 +38,7 @@
       <p class="muted small" style="margin:.25rem 0 1.25rem" id="pwIntro">Choose your own password to continue.</p>
       <div class="alert alert-error" id="pwError" hidden></div>
       <div class="field"><label for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password" minlength="10" required></div>
-      <div class="field"><label for="pw2">Repeat new password</label><input id="pw2" type="password" autocomplete="new-password" minlength="10" required></div>
+      <div class="field"><label for="pw2">Repeat new password</label><input id="pw2" type="password" autocomplete="new-password" minlength="10" required><label class="show-pw"><input type="checkbox" data-show-pw="#pw1,#pw2"> Show password</label></div>
       <p class="hint" style="margin-bottom:1rem">At least 10 characters.</p>
       <button class="btn btn-primary btn-block btn-lg" type="submit" data-busy="Saving…">Save password</button>
       <p class="small" style="margin-top:1rem;display:flex;justify-content:space-between"><button type="button" class="btn btn-ghost btn-sm" id="pwCancel" hidden>Cancel</button><button type="button" class="btn btn-ghost btn-sm" data-signout>Sign out</button></p>
@@ -300,8 +300,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script src="assets/js/config.js?v=20261212c"></script>
-  <script src="assets/js/common.js?v=20261212c"></script>
-  <script src="assets/js/admin.js?v=20261212c"></script>
+  <script src="assets/js/config.js?v=20261212d"></script>
+  <script src="assets/js/common.js?v=20261212d"></script>
+  <script src="assets/js/admin.js?v=20261212d"></script>
 </body>
 </html>

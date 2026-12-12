@@ -473,3 +473,6 @@ td.err { color: var(--bad); font-size: .8rem; max-width: 280px; overflow-wrap: a
   .drawer-body, .drawer-head, .drawer-foot { padding-left: 1rem; padding-right: 1rem; }
   .drawer-foot { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
 }
+
+.show-pw { display: inline-flex; align-items: center; gap: .4rem; margin-top: .45rem; font-size: .85rem; font-weight: 400; color: var(--muted); cursor: pointer; }
+.show-pw input { width: auto; }
