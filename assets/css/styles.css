@@ -125,7 +125,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--t
 .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pill-available, .pill-approved, .pill-sent { background: var(--ok-soft); color: var(--ok); }
 .pill-pending, .pill-queued, .pill-sending { background: var(--warn-soft); color: var(--warn); }
-.pill-rejected, .pill-failed { background: var(--bad-soft); color: var(--bad); }
+.pill-rejected, .pill-failed { background: var(--bad-soft); color: color-mix(in srgb, var(--bad) 85%, var(--text)); }
 .pill-reserved { background: var(--accent); color: var(--accent-fg); }
 .pill-past, .pill-cancelled { background: var(--surface-2); color: var(--muted); }
 
@@ -249,7 +249,7 @@ body.public { background: var(--bg) radial-gradient(var(--dots) 1px, transparent
 .slot-past:hover { background: var(--surface); border-color: var(--border); }
 .slot-now { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
 .slot-title { font-weight: 600; overflow-wrap: anywhere; }
-.slot-meta { font-size: .8rem; color: var(--muted); }
+.slot-meta { font-size: .8rem; color: color-mix(in srgb, var(--muted) 75%, var(--text)); }
 .empty { padding: 2rem 1rem; text-align: center; color: var(--muted); }
 
 .now-card { padding: 1rem 1.1rem; background: #0f0f0f; color: #fff; border-color: #0f0f0f; box-shadow: var(--shadow-pop); }
@@ -374,8 +374,8 @@ td.err { color: var(--bad); font-size: .8rem; max-width: 280px; overflow-wrap: a
 .drawer-foot { padding: 1rem 1.4rem; border-top: 1px solid var(--border); background: var(--surface-2); }
 .drawer section { margin-bottom: 1.6rem; }
 .drawer section h3 { margin-bottom: .5rem; color: var(--muted); font-family: var(--font); font-weight: 500; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; }
-.actions { display: flex; gap: .75rem; margin-top: .75rem; }
-.actions .btn { flex: 1; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
+.actions .btn { flex: 1 1 10rem; }
 
 /* =====================================================================
    RESPONSIVE
@@ -426,7 +426,8 @@ td.err { color: var(--bad); font-size: .8rem; max-width: 280px; overflow-wrap: a
   .topbar .brand-sub { display: none; }
   .clock-date { font-size: .72rem; }
   .clock-time { font-size: 1.15rem; }
-  .topbar .theme-toggle { width: 34px; min-height: 34px; }
+  .topbar .theme-toggle { width: 40px; min-height: 40px; }
+  .clock-date { display: none; } /* the day title already shows the date */
   .day-title { font-size: 1.55rem; }
   .now-state { font-size: 1.4rem; }
   .public-layout { padding: 1rem .5rem; gap: .75rem; }
@@ -476,3 +477,18 @@ td.err { color: var(--bad); font-size: .8rem; max-width: 280px; overflow-wrap: a
 
 .show-pw { display: inline-flex; align-items: center; gap: .4rem; margin-top: .45rem; font-size: .85rem; font-weight: 400; color: var(--muted); cursor: pointer; }
 .show-pw input { width: auto; }
+
+/* Touch screens: comfortable tap targets for small buttons */
+@media (pointer: coarse) {
+  .btn-sm { min-height: 40px; }
+  .icon-btn, .theme-toggle { min-width: 40px; min-height: 40px; }
+}
+@media (max-width: 640px) {
+  table.data td.hide-sm { display: none; }
+  .row-2.stack-sm { grid-template-columns: minmax(0, 1fr); }
+  input[type="date"], input[type="time"] { min-width: 0; max-width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

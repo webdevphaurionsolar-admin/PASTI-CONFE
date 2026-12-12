@@ -157,16 +157,16 @@ function renderRequests() {
   $("#requestRows").innerHTML = rows.map((r) => `
     <tr class="clickable" data-open="${r.id}" tabindex="0">
       <td class="primary-cell" data-label="Requestor"><b>${esc(r.requestor_name)}</b><span class="sub">${esc(r.requestor_email)}</span></td>
-      <td data-label="Position">${esc(r.job_position)}</td>
+      <td data-label="Position" class="hide-sm">${esc(r.job_position)}</td>
       <td data-label="Department">${esc(r.department)}</td>
       <td data-label="Meeting"><b>${esc(r.meeting_title)}</b></td>
-      <td class="nowrap" data-label="Date">${fmtShortDate(r.meeting_date)}${r.series_id ? '<span class="sub">Weekly series</span>' : ""}</td>
+      <td class="nowrap" data-label="Date">${fmtShortDate(r.meeting_date)}${r.series_id ? ' <span class="muted small">· weekly</span>' : ""}</td>
       <td class="nowrap" data-label="Start">${fmtTime(r.start_time)}</td>
       <td class="nowrap" data-label="End">${fmtTime(r.end_time)}</td>
       <td data-label="Attendees">${r.attendee_count}</td>
-      <td class="nowrap" data-label="Submitted">${fmtDateTime(r.created_at)}</td>
+      <td class="nowrap hide-sm" data-label="Submitted">${fmtDateTime(r.created_at)}</td>
       <td data-label="Status">${statusPill(r.status)}</td>
-      <td data-label="Processed by" class="small">${r.status === "pending" ? '<span class="muted">—</span>' : `${esc(r.admin_email || "—")}<div class="muted">${esc(fmtDateTime(r.cancelled_at || r.approved_at || r.rejected_at))}</div>`}</td>
+      <td data-label="Processed by" class="small${r.status === "pending" ? " hide-sm" : ""}">${r.status === "pending" ? '<span class="muted">—</span>' : `${esc(r.admin_email || "—")}<div class="muted">${esc(fmtDateTime(r.cancelled_at || r.approved_at || r.rejected_at))}</div>`}</td>
     </tr>`).join("") || `<tr><td colspan="11" class="empty">No reservations match these filters.</td></tr>`;
 }
 
@@ -204,7 +204,7 @@ function renderAudit() {
 
 // ---------- Detail drawer ----------
 async function openDetail(id) {
-  $("#drawer").hidden = false;
+  if ($("#drawer").hidden) { setModal($("#drawer"), true); $("#closeDrawer").focus(); }
   document.body.style.overflow = "hidden";
   $("#dTitle").textContent = "Loading…";
   $("#dStatus").innerHTML = "";
@@ -301,7 +301,7 @@ async function openDetail(id) {
 }
 
 function closeDetail() {
-  $("#drawer").hidden = true;
+  setModal($("#drawer"), false);
   document.body.style.overflow = "";
   st.current = null;
   history.replaceState(null, "", location.pathname);

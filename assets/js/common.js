@@ -60,6 +60,15 @@ async function postJSON(path, body, headers = {}) {
 const statusPill = (s) => `<span class="pill pill-${esc(s)}">${esc(s.charAt(0).toUpperCase() + s.slice(1))}</span>`;
 
 /** Small toast message at the bottom of the screen. */
+/** Show/hide a modal: the page behind becomes inert (Tab and screen readers stay in the dialog); focus returns on close. */
+function setModal(el, open) {
+  if (open === !el.hidden) return;
+  el.hidden = !open;
+  for (const sib of document.body.children) if (sib !== el && sib.id !== "toasts" && sib.tagName !== "SCRIPT") sib.inert = open;
+  if (open) setModal.back = document.activeElement;
+  else setModal.back?.focus?.();
+}
+
 function toast(msg, type = "info") {
   let box = $("#toasts");
   if (!box) { box = Object.assign(document.createElement("div"), { id: "toasts", className: "toasts" }); box.setAttribute("aria-live", "polite"); document.body.append(box); }

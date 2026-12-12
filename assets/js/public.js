@@ -1,5 +1,5 @@
 // Public schedule + reservation request (no login).
-const OPEN = CFG.OPEN_HOUR * 60, CLOSE = CFG.CLOSE_HOUR * 60, SLOT = CFG.SLOT_MINUTES;
+const OPEN = CFG.OPEN_HOUR * 60, CLOSE = CFG.CLOSE_HOUR * 60;
 
 const state = {
   date: manilaNow().date, // date being viewed
@@ -74,16 +74,13 @@ function renderCal() {
 }
 
 // ---------- Rendering ----------
-/** Split the day into free 30-min slots and booking blocks. */
+/** Split the day into free gaps and booking blocks. */
 function segments(items) {
   const out = [];
   let cur = OPEN;
   const free = (to) => {
-    while (cur < to) {
-      const next = Math.min(to, (Math.floor(cur / SLOT) + 1) * SLOT);
-      out.push({ free: true, s: cur, e: next });
-      cur = next;
-    }
+    if (cur < to) out.push({ free: true, s: cur, e: to });
+    cur = Math.max(cur, to);
   };
   for (const b of [...items].sort((a, z) => a.s - z.s)) {
     if (b.e <= OPEN || b.s >= CLOSE) continue;
@@ -102,7 +99,10 @@ function render() {
   $("#datePicker").value = state.date;
 
   // Past slots are hidden so the upcoming ones get the space; a meeting in progress stays.
-  const segs = isPast ? [] : segments(state.items).filter((g) => !(isToday && g.e <= now.minutes));
+  const segs = isPast ? [] : segments(state.items).filter((g) => !(isToday && g.e <= now.minutes))
+    // A free gap that has started is shown from now (next 5 minutes) on.
+    .map((g) => g.free && isToday && g.s < now.minutes ? { ...g, s: Math.min(g.e, Math.ceil((now.minutes + 1) / 5) * 5) } : g)
+    .filter((g) => g.e > g.s);
   $("#timeline").innerHTML = segs.map((g) => {
     // Compact range: "10:00 – 10:30 AM" when both ends share AM/PM.
     const [a, b] = [fmtTime(g.s), fmtTime(g.e)], same = a.slice(-2) === b.slice(-2);
@@ -188,7 +188,7 @@ function openSheet(prefill = {}) {
   $("#repeatBox").hidden = true;
   loadFormAvailability();
   showStep("form");
-  $("#requestSheet").hidden = false;
+  setModal($("#requestSheet"), true);
   document.body.style.overflow = "hidden";
   if (location.hash !== "#request") history.pushState(null, "", "#request");
   setTimeout(() => $("#f_name").focus(), 50);
@@ -196,7 +196,7 @@ function openSheet(prefill = {}) {
 
 function closeSheet(fromPop = false) {
   if (state.submitting) return;
-  $("#requestSheet").hidden = true;
+  setModal($("#requestSheet"), false);
   document.body.style.overflow = "";
   if (!fromPop && location.hash === "#request") history.back();
 }
@@ -508,7 +508,8 @@ $("#calDays").onclick = (e) => {
 };
 $("#timeline").addEventListener("click", (e) => {
   const slot = e.target.closest("button.slot-free");
-  if (slot) openSheet({ date: state.date, start: +slot.dataset.start, end: +slot.dataset.end });
+  // Pre-fill one hour (or less, if the free gap is shorter); the user can change both times.
+  if (slot) openSheet({ date: state.date, start: +slot.dataset.start, end: Math.min(+slot.dataset.end, +slot.dataset.start + 60) });
 });
 
 $("#closeSheet").onclick = () => closeSheet();
