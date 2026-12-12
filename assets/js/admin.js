@@ -160,7 +160,7 @@ function renderRequests() {
       <td data-label="Position">${esc(r.job_position)}</td>
       <td data-label="Department">${esc(r.department)}</td>
       <td data-label="Meeting"><b>${esc(r.meeting_title)}</b></td>
-      <td class="nowrap" data-label="Date">${fmtShortDate(r.meeting_date)}</td>
+      <td class="nowrap" data-label="Date">${fmtShortDate(r.meeting_date)}${r.series_id ? '<span class="sub">Weekly series</span>' : ""}</td>
       <td class="nowrap" data-label="Start">${fmtTime(r.start_time)}</td>
       <td class="nowrap" data-label="End">${fmtTime(r.end_time)}</td>
       <td data-label="Attendees">${r.attendee_count}</td>
@@ -225,6 +225,8 @@ async function openDetail(id) {
   const res = st.current = r.data;
   const conflicts = res.status === "pending" ? st.reservations.filter((o) => o.id !== res.id && o.status === "approved" &&
     o.meeting_date === res.meeting_date && o.start_time < res.end_time && res.start_time < o.end_time) : [];
+  const sibs = res.series_id ? st.reservations.filter((o) => o.series_id === res.series_id).sort((a, b) => a.meeting_date.localeCompare(b.meeting_date)) : [];
+  const pendingSibs = sibs.filter((o) => o.status === "pending");
   const dl = (rows) => `<dl class="summary">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 
   $("#dStatus").innerHTML = statusPill(res.status);
@@ -236,6 +238,9 @@ async function openDetail(id) {
       ["Time", esc(timeRange(res))],
       ["Description", esc(res.meeting_description)],
     ])}</section>
+    ${sibs.length ? `<section><h3>Weekly series (${sibs.length} meetings)</h3>
+      <ul class="list">${sibs.map((o) => `<li style="padding:.4rem 0"><span>${o.id === res.id ? `<b>${esc(fmtDate(o.meeting_date))} (this one)</b>` : `<a href="#r=${o.id}" data-open-sib="${o.id}">${esc(fmtDate(o.meeting_date))}</a>`}</span>${statusPill(o.status)}</li>`).join("")}</ul>
+    </section>` : ""}
     <section><h3>Requestor</h3>${dl([
       ["Name", esc(res.requestor_name)],
       ["Email", `<a href="mailto:${esc(res.requestor_email)}">${esc(res.requestor_email)}</a>`],
@@ -271,9 +276,13 @@ async function openDetail(id) {
       <textarea id="dRemarks" maxlength="1000" style="min-height:70px" placeholder="Optional for approval. Explain the reason when rejecting."></textarea>
     </div>
     <div class="actions">
-      <button class="btn btn-danger" id="rejectBtn" data-busy="Rejecting…">Reject</button>
-      <button class="btn btn-success" id="approveBtn" data-busy="Approving…">Approve</button>
-    </div>` : res.status === "approved" ? `
+      <button class="btn btn-danger" id="rejectBtn" data-busy="Rejecting…">Reject${pendingSibs.length > 1 ? " this date" : ""}</button>
+      <button class="btn btn-success" id="approveBtn" data-busy="Approving…">Approve${pendingSibs.length > 1 ? " this date" : ""}</button>
+    </div>${pendingSibs.length > 1 ? `
+    <div class="actions">
+      <button class="btn btn-danger" id="rejectAllBtn" data-busy="Rejecting…">Reject all ${pendingSibs.length} pending</button>
+      <button class="btn btn-success" id="approveAllBtn" data-busy="Approving…">Approve all ${pendingSibs.length} pending</button>
+    </div>` : ""}` : res.status === "approved" ? `
     <div class="field" style="margin:0">
       <label for="dRemarks">Reason for cancelling <span class="muted" style="font-weight:400">(required; emailed to the requestor and attendees)</span></label>
       <textarea id="dRemarks" maxlength="1000" style="min-height:70px" placeholder="e.g. The room is needed for an urgent meeting."></textarea>
@@ -285,6 +294,9 @@ async function openDetail(id) {
   $("#approveBtn") && ($("#approveBtn").onclick = (e) => decide("approve", e.currentTarget));
   $("#rejectBtn") && ($("#rejectBtn").onclick = (e) => decide("reject", e.currentTarget));
   $("#cancelResBtn") && ($("#cancelResBtn").onclick = (e) => decide("cancel", e.currentTarget));
+  $("#approveAllBtn") && ($("#approveAllBtn").onclick = (e) => decide("approve_series", e.currentTarget, pendingSibs.length));
+  $("#rejectAllBtn") && ($("#rejectAllBtn").onclick = (e) => decide("reject_series", e.currentTarget, pendingSibs.length));
+  $$("[data-open-sib]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); openDetail(a.dataset.openSib); }));
   $("#closeDrawer2") && ($("#closeDrawer2").onclick = closeDetail);
 }
 
@@ -301,16 +313,20 @@ async function callAdmin(body) {
   return postJSON("/functions/v1/admin-action", body, { Authorization: `Bearer ${session.access_token}` });
 }
 
-async function decide(action, btn) {
+async function decide(action, btn, count = 0) {
   const res = st.current, remarks = $("#dRemarks").value.trim();
-  if (action !== "approve" && !remarks) {
+  if (!action.startsWith("approve") && !remarks) {
     const f = $("#dRemarks").closest(".field");
     f.classList.add("invalid");
     f.querySelector(".field-error") || f.insertAdjacentHTML("beforeend", `<div class="field-error">${action === "cancel" ? "A reason is required to cancel." : "Remarks are required when rejecting a request."}</div>`);
     $("#dRemarks").focus();
     return;
   }
-  const msg = action === "approve"
+  const msg = action === "approve_series"
+    ? `Approve all ${count} pending meetings of "${res.meeting_title}"?\n\nIf any date overlaps an approved meeting, nothing is approved. The requestor and attendees get one email listing every date.`
+    : action === "reject_series"
+    ? `Reject all ${count} pending meetings of "${res.meeting_title}"?\n\nThe requestor gets one email with your remarks.`
+    : action === "approve"
     ? `Approve "${res.meeting_title}"?\n\nThe requestor and all attendees will be emailed.`
     : action === "cancel"
     ? `Cancel the approved reservation "${res.meeting_title}"?\n\nThe requestor and all attendees will be emailed, and the time slot becomes free.`
@@ -320,7 +336,7 @@ async function decide(action, btn) {
   try {
     const out = await busy(btn, () => callAdmin({ action, reservation_id: res.id, remarks }));
     const e = out.emails || {};
-    toast(`Reservation ${out.status}. ${e.failed ? `${e.failed} email(s) failed — see Email logs.` : `${e.sent ?? 0} email(s) sent.`}`, e.failed ? "error" : "success");
+    toast(`${out.status ? `Reservation ${out.status}` : `${count} meetings ${action === "approve_series" ? "approved" : "rejected"}`}. ${e.failed ? `${e.failed} email(s) failed — see Email logs.` : `${e.sent ?? 0} email(s) sent.`}`, e.failed ? "error" : "success");
     await loadAll();
     openDetail(res.id);
   } catch (err) {

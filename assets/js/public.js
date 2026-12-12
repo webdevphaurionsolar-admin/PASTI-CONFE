@@ -185,6 +185,7 @@ function openSheet(prefill = {}) {
   $("#f_date").value = prefill.date || (state.date >= today ? state.date : today);
   $("#f_start").value = prefill.start != null ? toHHMM(prefill.start) : "";
   $("#f_end").value = prefill.end != null ? toHHMM(prefill.end) : "";
+  $("#repeatBox").hidden = true;
   loadFormAvailability();
   showStep("form");
   $("#requestSheet").hidden = false;
@@ -395,6 +396,32 @@ function clearErrors() {
   $("#formError").hidden = true;
 }
 
+// ---------- Weekly batch request ----------
+const MAX_SERIES = 26;
+/** Every same-weekday date from the meeting date up to "until" (max 26), or [] when not repeating. */
+function seriesDates() {
+  const first = $("#f_date").value, until = $("#f_until").value;
+  if (!$("#f_repeat").checked || !first || !until || until <= first) return [];
+  const out = [];
+  for (let d = first; d <= until && out.length < MAX_SERIES; d = addDays(d, 7)) out.push(d);
+  return out;
+}
+function updateRepeat() {
+  const on = $("#f_repeat").checked, first = $("#f_date").value;
+  $("#repeatBox").hidden = !on;
+  if (!on || !first) return;
+  $("#f_until").min = addDays(first, 7);
+  $("#f_until").max = addDays(manilaNow().date, 180);
+  if (!$("#f_until").value || $("#f_until").value <= first) $("#f_until").value = addDays(first, 28);
+  const dates = seriesDates();
+  $("#repeatHint").textContent = dates.length > 1
+    ? `${dates.length} meetings, every ${fmtDate(first, { weekday: "long" })}: ${dates.map((d) => fmtDate(d, { month: "short", day: "numeric" })).join(", ")}. If any date is taken, nothing is booked and you'll be told which date.`
+    : "Choose an end date at least one week after the meeting date.";
+}
+$("#f_repeat").onchange = updateRepeat;
+$("#f_until").onchange = updateRepeat;
+$("#f_date").addEventListener("change", updateRepeat);
+
 function validate() {
   clearErrors();
   if ($("#f_attendee").value.trim()) addAttendees($("#f_attendee").value);
@@ -422,6 +449,8 @@ function validate() {
     else if (v.meeting_date === now.date && s < now.minutes) err("#f_start", "This start time has already passed.");
     else if (state.formItems.some((b) => b.s < e && s < b.e)) err("#f_start", "This time overlaps an existing reservation.");
   }
+  const dates = seriesDates();
+  if ($("#f_repeat").checked && dates.length < 2) err("#f_until", "Choose a repeat end date at least one week after the meeting date.");
   if ($(".field.invalid #f_attendee")) errs.push("attendee");
   if (errs.length) {
     $("#formError").textContent = "Please correct the highlighted fields.";
@@ -429,14 +458,14 @@ function validate() {
     $(".field.invalid input, .field.invalid select, .field.invalid textarea")?.focus();
     return null;
   }
-  return { ...v, attendees: [...state.attendees], session_id: sessionId };
+  return { ...v, attendees: [...state.attendees], session_id: sessionId, ...(dates.length > 1 && { dates }) };
 }
 
 function showReview(p) {
   const rows = [
     ["Full name", p.requestor_name], ["Email", p.requestor_email], ["Position", p.job_position], ["Department", p.department],
     ["Meeting title", p.meeting_title], ["Description", p.meeting_description],
-    ["Date", fmtDate(p.meeting_date)], ["Time", `${fmtTime(p.start_time)} – ${fmtTime(p.end_time)}`],
+    p.dates ? [`Dates (${p.dates.length}, weekly)`, p.dates.map((d) => fmtDate(d)).join("\n")] : ["Date", fmtDate(p.meeting_date)], ["Time", `${fmtTime(p.start_time)} – ${fmtTime(p.end_time)}`],
     [`Attendees (${p.attendees.length})`, p.attendees.join("\n")],
   ];
   $("#summary").innerHTML = rows.map(([k, val]) => `<dt>${esc(k)}</dt><dd>${esc(val)}</dd>`).join("");
@@ -449,7 +478,8 @@ async function submit(btn) {
   try {
     await busy(btn, () => postJSON("/functions/v1/submit-reservation", state.payload));
     const p = state.payload;
-    $("#doneSummary").textContent = `${p.meeting_title} · ${fmtDate(p.meeting_date)}, ${fmtTime(p.start_time)} – ${fmtTime(p.end_time)}`;
+    $("#doneSummary").textContent = `${p.meeting_title} · ${p.dates ? `every ${fmtDate(p.meeting_date, { weekday: "long" })}, ${p.dates.length} meetings from ${fmtDate(p.meeting_date)}` : fmtDate(p.meeting_date)}, ${fmtTime(p.start_time)} – ${fmtTime(p.end_time)}`;
+    if (p.dates) loadMonth();
     showStep("done");
     if (p.meeting_date === state.date) loadSchedule({ quiet: true });
   } catch (e) {

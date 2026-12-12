@@ -25,6 +25,7 @@ await db.exec(readFileSync(new URL("../supabase/migrations/20261211000000_direct
 await db.exec(readFileSync(new URL("../supabase/migrations/20261211010000_department_limits.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261211020000_admin_roles.sql", import.meta.url), "utf8"));
 await db.exec(readFileSync(new URL("../supabase/migrations/20261212000000_directory_picker.sql", import.meta.url), "utf8"));
+await db.exec(readFileSync(new URL("../supabase/migrations/20261212010000_series.sql", import.meta.url), "utf8"));
 
 const ADMIN = "00000000-0000-0000-0000-00000000000a", USER = "00000000-0000-0000-0000-00000000000b";
 await db.exec(`
@@ -217,6 +218,34 @@ await rejects(asUser(ADMIN, `select auth_user_id_by_email('admin@example.com')`)
 await db.exec(`set role anon`);
 await rejects(db.query(`select my_admin_role()`), "42501", "anon role lookup");
 await db.exec(`reset role`);
+
+// 16. Weekly series: all-or-nothing, one set of emails, counts as one request for rate limits
+const swk = (k) => (new Date(Date.parse(day) + k * 7 * 864e5)).toISOString().slice(0, 10);
+const series = (dates, sess, extra = {}) => db.query(
+  `select public.submit_reservation_series($1,$2,$3,$4,$5,$6,$7::date[],$8::time,$9::time,$10::text[],$11,$12::inet,$13,$14) id`,
+  ["Series Person", "series@example.com", "Lead", extra.dept ?? "SeriesDept", "Weekly", "Agenda", dates, extra.s ?? "18:05", extra.e ?? "18:50",
+   ["x@example.com"], sess, "10.9.9.9", "test", "admin@example.com"]).then(r => r.rows[0].id);
+await rejects(series([swk(2)], "series-session-000001"), "P0001", "one date is not a series");
+await db.query(`insert into department_limits values ('seriesdept', null) on conflict (department) do update set weekly_limit = null`).catch(() => {});
+const blocker = await submit("18:30", "18:55", { date: swk(4), dept: "Other" });
+await assert.rejects(series([swk(2), swk(3), swk(4)], "series-session-000002"), (e) => e.code === "P0409" && /^\w{3}, \w+ \d+: /.test(e.message), "overlap names the date");
+assert.equal((await db.query(`select count(*)::int c from reservations where requestor_email = 'series@example.com'`)).rows[0].c, 0, "nothing saved when one date fails");
+await db.query(`delete from reservations where id = $1`, [blocker]);
+const sid = await series([swk(4), swk(2), swk(3), swk(5)], "series-session-000003");
+const rows16 = (await db.query(`select id, meeting_date::text d, series_id from reservations where requestor_email = 'series@example.com' order by meeting_date`)).rows;
+assert.equal(rows16.length, 4); assert.equal(rows16[0].id, sid, "first date returned");
+assert.equal(new Set(rows16.map(r => r.series_id)).size, 1);
+assert.equal((await db.query(`select count(*)::int c from email_logs e join reservations r on r.id = e.reservation_id where r.series_id = $1`, [rows16[0].series_id])).rows[0].c, 2, "only first meeting's 2 emails");
+await series([swk(6), swk(7)], "series-session-000003", { s: "08:00", e: "09:00" });
+await series([swk(8), swk(9)], "series-session-000003", { s: "08:00", e: "09:00" }); // 3rd request from this device: allowed
+await rejects(series([swk(10), swk(11)], "series-session-000003", { s: "08:00", e: "09:00" }), "P0429", "4th request rate limited");
+await rejects(asUser(USER, `select decide_series($1, 'approve')`, [sid]), "42501", "non-admin series decide");
+await db.query(`update reservations set status = 'rejected', admin_remarks = 'x' where id = $1`, [rows16[1].id]); // decided individually earlier
+const sFirst = (await asUser(ADMIN, `select decide_series($1, 'approve') f`, [rows16[3].id])).rows[0].f;
+assert.equal(sFirst, rows16[0].id);
+assert.deepEqual((await db.query(`select status::text s from reservations where series_id = $1 order by meeting_date`, [rows16[0].series_id])).rows.map(r => r.s), ["approved", "rejected", "approved", "approved"]);
+assert.equal((await db.query(`select count(*)::int c from email_logs e join reservations r on r.id = e.reservation_id where r.series_id = $1 and e.email_type like 'approval%' and e.reservation_id <> $2`, [rows16[0].series_id, sFirst])).rows[0].c, 0, "approval emails only on first");
+await rejects(asUser(ADMIN, `select decide_series($1, 'approve')`, [sid]), "P0409", "nothing pending left");
 
 // 11. Backup -> wipe -> restore round trip (merge, never overwrite)
 const backup = (await db.query(`select jsonb_build_object('format','crs-backup','version',1,

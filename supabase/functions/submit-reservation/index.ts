@@ -17,15 +17,19 @@ Deno.serve(async (req) => {
 
   const attendees = Array.isArray(b.attendees) ? b.attendees.slice(0, 60).map((a) => str(a, 254)) : [];
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
+  const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  // A weekly series sends "dates"; the database saves all of them or none.
+  const dates = Array.isArray(b.dates) ? b.dates.slice(0, 30).filter(isDate) : [];
+  const series = dates.length > 1;
 
-  const { data: id, error } = await service.rpc("submit_reservation", {
+  const { data: id, error } = await service.rpc(series ? "submit_reservation_series" : "submit_reservation", {
     p_requestor_name: str(b.requestor_name, 120),
     p_requestor_email: str(b.requestor_email, 254),
     p_job_position: str(b.job_position, 120),
     p_department: str(b.department, 120),
     p_meeting_title: str(b.meeting_title, 150),
     p_meeting_description: str(b.meeting_description, 2000),
-    p_meeting_date: /^\d{4}-\d{2}-\d{2}$/.test(str(b.meeting_date, 10)) ? str(b.meeting_date, 10) : null,
+    ...(series ? { p_dates: dates } : { p_meeting_date: isDate(b.meeting_date) ? b.meeting_date : null }),
     p_start_time: /^\d{2}:\d{2}$/.test(str(b.start_time, 5)) ? str(b.start_time, 5) : null,
     p_end_time: /^\d{2}:\d{2}$/.test(str(b.end_time, 5)) ? str(b.end_time, 5) : null,
     p_attendees: attendees,

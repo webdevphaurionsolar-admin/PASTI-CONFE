@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cal+Sans&family=Inter:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261212e">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261212f">
 </head>
 <body class="public">
   <header class="topbar">
@@ -149,6 +149,13 @@
               <div class="field"><label class="req" for="f_title">Meeting title</label><input id="f_title" name="meeting_title" maxlength="150" required></div>
               <div class="field"><label class="req" for="f_desc">Meeting description</label><textarea id="f_desc" name="meeting_description" maxlength="2000" required></textarea><div class="hint">Visible only to the administrator and attendees.</div></div>
               <div class="field"><label class="req" for="f_date">Meeting date</label><input id="f_date" name="meeting_date" type="date" required></div>
+              <div class="field">
+                <label class="show-pw" style="color:inherit;font-size:.9rem;margin:0"><input type="checkbox" id="f_repeat"> Repeat every week (batch request)</label>
+                <div id="repeatBox" hidden style="margin-top:.5rem">
+                  <label for="f_until">Repeat until</label><input id="f_until" type="date">
+                  <div class="hint" id="repeatHint"></div>
+                </div>
+              </div>
               <div class="row-2">
                 <div class="field"><label class="req" for="f_start">Start time</label><input id="f_start" name="start_time" type="time" min="07:00" max="19:00" step="60" required></div>
                 <div class="field"><label class="req" for="f_end">End time</label><input id="f_end" name="end_time" type="time" min="07:00" max="19:00" step="60" required></div>
@@ -194,8 +201,8 @@
     </div>
   </div>
 
-  <script src="assets/js/config.js?v=20261212e"></script>
-  <script src="assets/js/common.js?v=20261212e"></script>
-  <script src="assets/js/public.js?v=20261212e"></script>
+  <script src="assets/js/config.js?v=20261212f"></script>
+  <script src="assets/js/common.js?v=20261212f"></script>
+  <script src="assets/js/public.js?v=20261212f"></script>
 </body>
 </html>

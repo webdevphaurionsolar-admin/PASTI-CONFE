@@ -29,6 +29,16 @@ Deno.serve(async (req) => {
     return json({ ok: true, status, emails });
   }
 
+  // Approve / reject every pending meeting of a weekly series; one set of emails lists the dates.
+  if (b.action === "approve_series" || b.action === "reject_series") {
+    const { data: first, error } = await asAdmin.rpc("decide_series", {
+      p_id: b.reservation_id, p_action: b.action.replace("_series", ""), p_remarks: b.remarks ?? null,
+    });
+    if (error) return dbError(error);
+    const emails = await sendQueued(first).catch((e) => (console.error(e), { sent: 0, failed: -1 }));
+    return json({ ok: true, emails });
+  }
+
   if (b.action === "cancel") {
     const { error } = await asAdmin.rpc("cancel_reservation", { p_id: b.reservation_id, p_remarks: b.remarks ?? null });
     if (error) return dbError(error);

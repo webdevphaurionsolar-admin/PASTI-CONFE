@@ -62,6 +62,7 @@ type Reservation = {
   id: string; requestor_name: string; requestor_email: string; job_position: string; department: string;
   meeting_title: string; meeting_description: string; meeting_date: string; start_time: string; end_time: string;
   admin_remarks: string | null; meeting_attendees: { attendee_email: string }[];
+  status: string; series_dates?: string[]; // other dates of a weekly series with the same status
 };
 
 function layout(accent: string, heading: string, intro: string, rows: [string, string][], extra = "") {
@@ -89,9 +90,14 @@ function layout(accent: string, heading: string, intro: string, rows: [string, s
 
 const pre = (s: string) => `<span style="white-space:pre-wrap">${esc(s)}</span>`;
 const when = (r: Reservation) => [
-  ["Date", esc(fmtDate(r.meeting_date))],
+  (r.series_dates?.length ?? 0) > 1
+    ? [`Dates (${r.series_dates!.length}, weekly)`, r.series_dates!.map((d) => esc(fmtDate(d))).join("<br>")]
+    : ["Date", esc(fmtDate(r.meeting_date))],
   ["Time", `${esc(fmtTime(r.start_time))} – ${esc(fmtTime(r.end_time))}`],
 ] as [string, string][];
+const onDate = (r: Reservation) => (r.series_dates?.length ?? 0) > 1
+  ? `every ${new Date(`${r.series_dates![0]}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" })}, ${r.series_dates!.length} meetings from ${fmtDate(r.series_dates![0])}`
+  : fmtDate(r.meeting_date);
 const button = (href: string, label: string) => href
   ? `<p style="margin:20px 0 0"><a href="${esc(href)}" style="display:inline-block;background:#242424;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-size:14px">${esc(label)}</a></p>`
   : "";
@@ -101,7 +107,7 @@ export function buildEmail(type: string, r: Reservation) {
   switch (type) {
     case "admin_new_request":
       return {
-        subject: `New reservation request: ${r.meeting_title} (${fmtDate(r.meeting_date)})`,
+        subject: `New reservation request: ${r.meeting_title} (${onDate(r)})`,
         html: layout("#b45309", "New reservation awaiting approval",
           "A new conference room reservation has been submitted and is waiting for your approval.", [
             ["Requestor", esc(r.requestor_name)], ["Email", esc(r.requestor_email)],
@@ -112,7 +118,7 @@ export function buildEmail(type: string, r: Reservation) {
       };
     case "pending_requestor":
       return {
-        subject: `Request received (pending approval): ${r.meeting_title} – ${fmtDate(r.meeting_date)}`,
+        subject: `Request received (pending approval): ${r.meeting_title} – ${onDate(r)}`,
         html: layout("#b45309", "Reservation request received",
           "We received your conference room request. It is <b>pending</b> and <b>not yet confirmed</b>. You will get another email once the administrator approves or rejects it. Your attendees will be notified only if it is approved.", [
             ["Meeting title", esc(r.meeting_title)], ...when(r), ["Location", esc(ROOM())],
@@ -133,7 +139,7 @@ export function buildEmail(type: string, r: Reservation) {
     case "approval_requestor":
     case "approval_attendee":
       return {
-        subject: `Approved: ${r.meeting_title} – ${fmtDate(r.meeting_date)}, ${fmtTime(r.start_time)}`,
+        subject: `Approved: ${r.meeting_title} – ${onDate(r)}, ${fmtTime(r.start_time)}`,
         html: layout("#15803d", "Conference room reservation approved",
           type === "approval_requestor"
             ? "Your conference room reservation has been <b>approved</b>. The meeting details are below."
@@ -147,7 +153,7 @@ export function buildEmail(type: string, r: Reservation) {
       };
     case "rejection_requestor":
       return {
-        subject: `Not approved: ${r.meeting_title} – ${fmtDate(r.meeting_date)}`,
+        subject: `Not approved: ${r.meeting_title} – ${onDate(r)}`,
         html: layout("#dc2626", "Conference room reservation not approved",
           "Unfortunately, your conference room reservation request was <b>not approved</b>. Please see the administrator's remarks below.", [
             ["Meeting title", esc(r.meeting_title)], ...when(r),
@@ -182,6 +188,12 @@ export async function sendQueued(reservationId: string, logId: string | null = n
   const { data: r, error: rErr } = await service.from("reservations")
     .select("*, meeting_attendees(attendee_email)").eq("id", reservationId).single();
   if (rErr) throw rErr;
+  // Series emails (request / decision) cover every date that shares this meeting's status.
+  if (r.series_id && !logs.every((l: { email_type: string }) => /^(reminder|cancellation)_/.test(l.email_type))) {
+    const { data: sib } = await service.from("reservations").select("meeting_date")
+      .eq("series_id", r.series_id).eq("status", r.status).order("meeting_date");
+    r.series_dates = (sib ?? []).map((s: { meeting_date: string }) => s.meeting_date);
+  }
 
   let sent = 0, failed = 0;
   for (const log of logs) {
